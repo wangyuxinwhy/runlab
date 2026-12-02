@@ -33,7 +33,7 @@ curl --proto '=https' --tlsv1.2 -fsSL \
   -o install-runlab.sh
 sh install-runlab.sh
 
-cargo install runlab --version 0.2.0 --locked
+cargo install runlab --version 0.2.1 --locked
 ```
 
 The GitHub Release installer includes the verified runc 1.5.1 binary as `runlab-runc`. RunLab prefers this private sibling executable, so a complete Release installation neither replaces nor depends on an unrelated system `runc`. Cargo installation requires Rust 1.95 or newer and uses `runc` from `PATH`; RunLab requires that runtime to report exact OCI Runtime Specification 1.3.0 support and expose `runc create --pidfd-socket`. The tested runtime is runc 1.5.1.

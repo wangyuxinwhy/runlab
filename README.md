@@ -18,7 +18,7 @@ sh install-runlab.sh
 On macOS, the complete bundle includes the same-version Linux RunLab binary and `runc` required by the Managed VM. On Linux, the installer provides a prebuilt RunLab binary and its private, pinned `runlab-runc`; it does not replace the system `runc`. Rust users can also install from crates.io with Rust 1.95 or newer:
 
 ```bash
-cargo install runlab --version 0.2.0 --locked
+cargo install runlab --version 0.2.1 --locked
 ```
 
 See the [installation guide](https://wangyuxinwhy.github.io/runlab/how-to/install) for the verified installer, platform prerequisites, and Managed VM setup.
@@ -173,8 +173,10 @@ $runlab --state "$state" run get <run-id>
 $runlab --state "$state" run cancel <run-id>
 $runlab --state "$state" schema get runs --compact
 $runlab --state "$state" query run \
-  "SELECT run_id, initial_image_name, lifecycle FROM runs ORDER BY accepted_at DESC LIMIT 10"
+  "SELECT run_id, initial_image_name, lifecycle, primary_exit_code, primary_signal, error_count FROM runs ORDER BY accepted_at DESC LIMIT 10"
 ```
+
+`query run` accepts SQL as a positional argument, via `--file FILE`, via `--stdin`, or automatically from piped stdin when no input argument is provided. The public `runs` Relation exposes timing, process exit/signal, Engine error, and execution error diagnostic facts without depending on private SQLite tables.
 
 `description` and repeatable `--label KEY=VALUE` store caller-provided metadata for Agent selection. Label keys and values are arbitrary strings that RunLab does not interpret. Image metadata belongs to the mutable Catalog entry and does not change the OCI digest; Run metadata and the Catalog name selected for the Initial Image are fixed when the Run is accepted and are not passed to the Engine. The combined metadata is limited to 8 KiB.
 
