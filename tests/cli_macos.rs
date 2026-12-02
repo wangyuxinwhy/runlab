@@ -347,6 +347,29 @@ fn state_query_is_forwarded_to_the_fixed_guest_state() {
     let log = fs::read_to_string(&log_path).expect("fake limactl log");
     assert!(log.contains("schema get runs --compact"));
 
+    let mut piped_child = Command::new(env!("CARGO_BIN_EXE_runlab"))
+        .env("RUNLAB_LIMACTL", &limactl)
+        .env("RUNLAB_FAKE_LOG", &log_path)
+        .args(["query", "run"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("runlab process");
+    std::io::Write::write_all(
+        &mut piped_child.stdin.take().expect("piped stdin"),
+        b"SELECT COUNT(*) AS n FROM runs\n",
+    )
+    .expect("write piped SQL");
+    let piped_query = piped_child.wait_with_output().expect("runlab output");
+    assert_success(&piped_query);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&piped_query.stdout).expect("query JSON")["rows"][0]["n"],
+        1
+    );
+    let log = fs::read_to_string(&log_path).expect("fake limactl log");
+    assert!(log.contains("query run --file /var/tmp/runlab-query-"));
+
     let cancelled = Command::new(env!("CARGO_BIN_EXE_runlab"))
         .env("RUNLAB_LIMACTL", &limactl)
         .env("RUNLAB_FAKE_LOG", &log_path)
@@ -1109,6 +1132,7 @@ case "$*" in
     ;;
   *"image list --limit 7 --after alpha"*) printf '%s\n' '{{"schema_version":1,"images":[],"next_after":null}}' ;;
   *"schema get runs --compact"*) printf '%s\n' '{{"schema_version":1,"objects":[{{"name":"runs","columns":[]}}]}}' ;;
+  *"query run --file /var/tmp/runlab-query-"*) printf '%s\n' '{{"schema_version":1,"complete":true,"incomplete_reason":null,"returned":1,"cells_truncated":0,"columns":["n"],"rows":[{{"n":1}}]}}' ;;
   *"image get missing"*)
     printf '%s\n' '{{"schema_version":1,"kind":"runlab.error","category":"not_found","stage":"image_resolution","message":"local Image name is unknown: missing","run_id":null,"accepted":false,"run_created":false,"retryable":false,"recovery":null}}' >&2
     exit 1

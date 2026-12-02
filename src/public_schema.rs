@@ -47,6 +47,30 @@ SELECT
         AS primary_stderr_bytes
     ,json_extract(completion_json, '$.result.output.programs.primary.final_environment.value.digest')
         AS primary_final_image_digest
+    ,json_extract(completion_json, '$.result.output.programs.primary.process.signal')
+        AS primary_signal
+    ,json_extract(completion_json, '$.result.output.programs.primary.create.status')
+        AS primary_create_status
+    ,json_extract(completion_json, '$.result.output.programs.primary.start.status')
+        AS primary_start_status
+    ,json_extract(completion_json, '$.result.error.kind')
+        AS engine_error_kind
+    ,json_extract(completion_json, '$.result.error.path')
+        AS engine_error_path
+    ,json_extract(completion_json, '$.result.error.reason')
+        AS engine_error_reason
+    ,CASE WHEN json_extract(completion_json, '$.result.kind') = 'output' THEN
+        COALESCE(json_array_length(completion_json, '$.result.output.programs.primary.errors'), 0)
+        + COALESCE(json_array_length(completion_json, '$.result.output.execution.errors'), 0)
+    END AS error_count
+    ,COALESCE(
+        json_extract(completion_json, '$.result.output.programs.primary.errors[0].stage'),
+        json_extract(completion_json, '$.result.output.execution.errors[0].stage')
+    ) AS first_error_stage
+    ,COALESCE(
+        json_extract(completion_json, '$.result.output.programs.primary.errors[0].message'),
+        json_extract(completion_json, '$.result.output.execution.errors[0].message')
+    ) AS first_error_message
 FROM main.runs;
 ";
 
@@ -246,6 +270,60 @@ const RUNS_COLUMNS: &[Column] = &[
         data_type: "TEXT",
         nullable: true,
         description: "Primary Final Environment OCI Manifest digest when available.",
+    },
+    Column {
+        name: "primary_signal",
+        data_type: "INTEGER",
+        nullable: true,
+        description: "Primary Program terminating signal number when process kind is signaled.",
+    },
+    Column {
+        name: "primary_create_status",
+        data_type: "TEXT",
+        nullable: true,
+        description: "Primary Program OCI create status: succeeded, failed, unknown, or not_attempted.",
+    },
+    Column {
+        name: "primary_start_status",
+        data_type: "TEXT",
+        nullable: true,
+        description: "Primary Program OCI start status: succeeded, failed, unknown, or not_attempted.",
+    },
+    Column {
+        name: "engine_error_kind",
+        data_type: "TEXT",
+        nullable: true,
+        description: "EngineError category when completion_kind is engine_error.",
+    },
+    Column {
+        name: "engine_error_path",
+        data_type: "TEXT",
+        nullable: true,
+        description: "Input field path reported by EngineError, when present.",
+    },
+    Column {
+        name: "engine_error_reason",
+        data_type: "TEXT",
+        nullable: true,
+        description: "EngineError reason when completion_kind is engine_error.",
+    },
+    Column {
+        name: "error_count",
+        data_type: "INTEGER",
+        nullable: true,
+        description: "Total OperationError count across primary Program and execution errors when completion_kind is output.",
+    },
+    Column {
+        name: "first_error_stage",
+        data_type: "TEXT",
+        nullable: true,
+        description: "Stage of the first primary Program OperationError, falling back to the first execution OperationError.",
+    },
+    Column {
+        name: "first_error_message",
+        data_type: "TEXT",
+        nullable: true,
+        description: "Message of the first primary Program OperationError, falling back to the first execution OperationError.",
     },
 ];
 

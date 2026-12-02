@@ -542,6 +542,203 @@ mod tests {
         }
     }
 
+    fn output_completion_fixture(
+        process: &serde_json::Value,
+        timed_out: bool,
+        execution_errors: &serde_json::Value,
+        primary_errors: &serde_json::Value,
+    ) -> String {
+        json!({
+            "kind": "engine_returned",
+            "record_version": 1,
+            "result": {
+                "kind": "output",
+                "output": {
+                    "execution": {
+                        "interval": {
+                            "kind": "entered",
+                            "started_at": "2026-08-28T01:02:03Z",
+                            "ended_at": "2026-08-28T01:02:13Z"
+                        },
+                        "timed_out": timed_out,
+                        "cancelled": false,
+                        "errors": execution_errors
+                    },
+                    "programs": {
+                        "primary": {
+                            "create": {"status": "succeeded", "facts": {"completed_at": "2026-08-28T01:02:02Z"}, "reason": null},
+                            "start": {"status": "succeeded", "facts": {"started_at": "2026-08-28T01:02:03Z"}, "reason": null},
+                            "process": process,
+                            "stdin": {
+                                "write": {"status": "succeeded", "facts": {"bytes_written": 0}, "reason": null},
+                                "close": {"status": "succeeded", "facts": {}, "reason": null}
+                            },
+                            "stdout": {"status": "succeeded", "facts": {"bytes": {"encoding": "base64", "value": "", "byte_length": 0}, "omitted_after_limit": false, "eof": true}, "reason": null},
+                            "stderr": {"status": "succeeded", "facts": {"bytes": {"encoding": "base64", "value": "", "byte_length": 0}, "omitted_after_limit": false, "eof": true}, "reason": null},
+                            "stop_actions": [],
+                            "final_environment": {"availability": "not_requested"},
+                            "errors": primary_errors
+                        }
+                    }
+                }
+            }
+        })
+        .to_string()
+    }
+
+    fn seed_diagnostic_fixtures(database: &Database) {
+        let descriptor = serde_json::from_value(json!({
+            "mediaType": "application/vnd.oci.image.manifest.v1+json",
+            "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "size": 1
+        }))
+        .expect("descriptor");
+        let input_json = serde_json::to_string(&InputRecord::primary(
+            &descriptor,
+            b"{}",
+            b"",
+            &Secrets::empty(),
+            None,
+            Network::Isolated,
+            true,
+        ))
+        .expect("input json");
+        let identity_json = serde_json::to_string(&InputIdentityRecord::primary(
+            &descriptor,
+            &json!({}),
+            b"",
+            &Secrets::empty(),
+            None,
+            Network::Isolated,
+        ))
+        .expect("identity json");
+
+        let unsupported = CompletionRecord::engine_returned(Err(EngineError::unsupported(
+            run_protocol::InputPath::field("controls").child("network"),
+            "host IPv4 forwarding is disabled",
+        )));
+        let rows = [
+            (
+                "550e8400-e29b-41d4-a716-446655440021",
+                Some("2026-08-28T01:02:05Z"),
+                Some(serde_json::to_string(&unsupported).expect("unsupported json")),
+            ),
+            (
+                "550e8400-e29b-41d4-a716-446655440022",
+                Some("2026-08-28T01:02:15Z"),
+                Some(output_completion_fixture(
+                    &json!({"kind": "signaled", "signal": 9, "ended_at": "2026-08-28T01:02:13Z"}),
+                    true,
+                    &json!([{"observed_at": "2026-08-28T01:02:14Z", "stage": "cleanup", "message": "workspace preserved", "code": null}]),
+                    &json!([
+                        {"observed_at": "2026-08-28T01:02:13Z", "stage": "preparation", "message": "egress setup failed", "code": 1},
+                        {"observed_at": "2026-08-28T01:02:14Z", "stage": "final_environment_capture", "message": "capture failed", "code": null}
+                    ]),
+                )),
+            ),
+            (
+                "550e8400-e29b-41d4-a716-446655440023",
+                Some("2026-08-28T01:02:06Z"),
+                Some(output_completion_fixture(
+                    &json!({"kind": "exited", "code": 0, "ended_at": "2026-08-28T01:02:04Z"}),
+                    false,
+                    &json!([{"observed_at": "2026-08-28T01:02:05Z", "stage": "cleanup", "message": "failed to remove workspace", "code": 16}]),
+                    &json!([]),
+                )),
+            ),
+            (
+                "550e8400-e29b-41d4-a716-446655440024",
+                Some("2026-08-28T01:02:07Z"),
+                Some(output_completion_fixture(
+                    &json!({"kind": "exited", "code": 0, "ended_at": "2026-08-28T01:02:04Z"}),
+                    false,
+                    &json!([]),
+                    &json!([]),
+                )),
+            ),
+            ("550e8400-e29b-41d4-a716-446655440025", None, None),
+        ];
+
+        database
+            .with_connection(|connection| {
+                for (run_id, terminal_at, completion) in &rows {
+                    connection.execute(
+                        "INSERT INTO main.runs(
+                            run_id, accepted_at, initial_image_name, metadata_json,
+                            input_json, input_identity_json, terminal_at, completion_json
+                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                        rusqlite::params![
+                            run_id,
+                            "2026-08-28T01:02:03Z",
+                            "pi",
+                            r#"{"description":null,"labels":{}}"#,
+                            &input_json,
+                            &identity_json,
+                            terminal_at,
+                            completion,
+                        ],
+                    )?;
+                }
+                Ok(())
+            })
+            .expect("diagnostic fixtures");
+    }
+
+    #[test]
+    fn projects_diagnostic_columns_across_completion_kinds() {
+        let database = database();
+        seed_diagnostic_fixtures(&database);
+
+        let report = execute(
+            &database,
+            "SELECT run_id, completion_kind, primary_signal, primary_create_status, \
+                    primary_start_status, engine_error_kind, engine_error_path, \
+                    engine_error_reason, error_count, first_error_stage, first_error_message \
+             FROM runs ORDER BY run_id",
+        )
+        .expect("diagnostic query");
+        assert_eq!(report.returned, 6);
+
+        let unsupported_row = &report.rows[1];
+        assert_eq!(unsupported_row["completion_kind"], "engine_error");
+        assert_eq!(unsupported_row["engine_error_kind"], "unsupported_input");
+        assert_eq!(unsupported_row["engine_error_path"], "controls.network");
+        assert_eq!(
+            unsupported_row["engine_error_reason"],
+            "host IPv4 forwarding is disabled"
+        );
+        assert!(unsupported_row["error_count"].is_null());
+        assert!(unsupported_row["primary_signal"].is_null());
+
+        let signaled_row = &report.rows[2];
+        assert_eq!(signaled_row["completion_kind"], "output");
+        assert_eq!(signaled_row["primary_signal"], 9);
+        assert_eq!(signaled_row["primary_create_status"], "succeeded");
+        assert_eq!(signaled_row["primary_start_status"], "succeeded");
+        assert!(signaled_row["engine_error_kind"].is_null());
+        assert_eq!(signaled_row["error_count"], 3);
+        assert_eq!(signaled_row["first_error_stage"], "preparation");
+        assert_eq!(signaled_row["first_error_message"], "egress setup failed");
+
+        let exec_err_row = &report.rows[3];
+        assert_eq!(exec_err_row["error_count"], 1);
+        assert_eq!(exec_err_row["first_error_stage"], "cleanup");
+        assert_eq!(
+            exec_err_row["first_error_message"],
+            "failed to remove workspace"
+        );
+
+        let clean_row = &report.rows[4];
+        assert_eq!(clean_row["error_count"], 0);
+        assert!(clean_row["first_error_stage"].is_null());
+        assert!(clean_row["first_error_message"].is_null());
+
+        let accepted_row = &report.rows[5];
+        assert!(accepted_row["completion_kind"].is_null());
+        assert!(accepted_row["error_count"].is_null());
+        assert!(accepted_row["engine_error_kind"].is_null());
+    }
+
     #[test]
     fn reports_row_and_cell_bounds() {
         let database = database();

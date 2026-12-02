@@ -11,7 +11,7 @@ runlab schema list
 runlab schema get runs
 ```
 
-The public SQL surface contains `runs` and `run_deletions`. `runs` exposes accepted caller metadata, Initial Image identity, lifecycle, primary Program timestamps and durations, retained stdout/stderr byte counts, process result, timeout/cancellation facts, and the Final Image digest. It deliberately omits complete Run input, captured stream content, errors, and complete Final Environment descriptors; read those with `runlab run get RUN_ID`. `run_deletions` preserves the identity, deletion time, and operation identity after a Run Record is removed.
+The public SQL surface contains `runs`, `run_deletions`, `observation_types`, `observations`, and `observation_retractions`. `runs` exposes accepted caller metadata, Initial Image identity, lifecycle, primary Program timestamps and durations, retained stdout/stderr byte counts, process result (`primary_process_kind`, `primary_exit_code`, `primary_signal`), lifecycle and error summary facts (`primary_create_status`, `primary_start_status`, `engine_error_kind`, `engine_error_path`, `engine_error_reason`, `error_count`, `first_error_stage`, `first_error_message`), timeout/cancellation facts, and the Final Image digest. It deliberately omits complete Run input, captured stream content, full error arrays, and complete Final Environment descriptors; read those with `runlab run get RUN_ID`. `run_deletions` preserves the identity, deletion time, and operation identity after a Run Record is removed.
 
 `initial_image_name` is the Catalog name used when RunLab accepted the Run. It is `NULL` when the caller selected the Image by digest or when an older record predates this accepted fact. `initial_image_digest` is the immutable content identity. `labels` is a JSON object whose keys and values are caller-defined strings.
 
@@ -69,7 +69,32 @@ LIMIT 20;
 SQL
 ```
 
-Use `--file QUERY.sql` for a checked-in or generated query. Inline SQL, `--file`, and `--stdin` are mutually exclusive.
+Group failures by completion kind, engine error, and stage before inspecting individual Run Records:
+
+```bash
+runlab query run <<'SQL'
+SELECT
+  completion_kind,
+  engine_error_kind,
+  primary_create_status,
+  primary_start_status,
+  first_error_stage,
+  COUNT(*) AS runs
+FROM runs
+WHERE lifecycle = 'terminal'
+  AND (
+    completion_kind != 'output'
+    OR COALESCE(error_count, 0) > 0
+    OR timed_out = 1
+    OR primary_process_kind != 'exited'
+    OR primary_exit_code != 0
+  )
+GROUP BY 1, 2, 3, 4, 5
+ORDER BY runs DESC;
+SQL
+```
+
+Use `--file QUERY.sql` for a checked-in or generated query, or pipe SQL directly to stdin (with or without `--stdin`). Inline SQL, `--file`, and `--stdin` are mutually exclusive.
 
 ## Treat bounds as part of the result
 
