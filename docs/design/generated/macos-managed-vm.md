@@ -1,6 +1,6 @@
 ---
 title: "macOS Managed Linux VM"
-description: "定义 macOS CLI 与本地 Linux 虚拟机之间的 State、OCI 内容、Run 数据、宿主路径和可恢复操作边界。"
+description: "说明 RunLab 如何在 macOS 的受管理 Linux VM 中运行与原生 Linux 相同的 Run Engine，并界定 Host 与 Guest 在状态、数据传输、只读共享、取消和 VM 生命周期上的职责与安全边界。"
 ---
 
 <!-- Generated design snapshot. Do not edit directly. -->

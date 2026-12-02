@@ -5,10 +5,13 @@ use std::io::{Read, Write as _};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use oci_spec::image::{Descriptor, Digest};
 use rustix::fs::{Mode, OFlags, open};
+use rustix::io::Errno;
 use rustix::mount::{MountFlags, UnmountFlags, mount, unmount};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -29,6 +32,18 @@ use crate::rootfs::VerifiedLayer;
 const CACHE_FORMAT_VERSION: u32 = 3;
 const VALIDATION_FORMAT_VERSION: u32 = 1;
 const VALIDATION_FILE: &str = "validation-v1.json";
+// Host security scanners can briefly inspect newly materialized executables in
+// a cold OverlayFS mount; retry only transient EBUSY within a short bound.
+const OVERLAY_UNMOUNT_BACKOFFS: [Duration; 8] = [
+    Duration::from_millis(25),
+    Duration::from_millis(50),
+    Duration::from_millis(100),
+    Duration::from_millis(150),
+    Duration::from_millis(200),
+    Duration::from_millis(250),
+    Duration::from_millis(350),
+    Duration::from_millis(500),
+];
 
 pub(super) fn cached_image_validation(
     cache_root: &Path,
@@ -121,12 +136,35 @@ impl OverlayMount {
 
     pub(super) fn unmount(&mut self) -> Result<()> {
         if self.mounted {
-            unmount(&self.target, UnmountFlags::empty()).with_context(|| {
-                format!("failed to unmount OverlayFS at {}", self.target.display())
-            })?;
+            retry_unmount_busy(
+                || unmount(&self.target, UnmountFlags::empty()),
+                &OVERLAY_UNMOUNT_BACKOFFS,
+                thread::sleep,
+            )
+            .with_context(|| format!("failed to unmount OverlayFS at {}", self.target.display()))?;
             self.mounted = false;
         }
         Ok(())
+    }
+}
+
+fn retry_unmount_busy(
+    mut attempt: impl FnMut() -> std::result::Result<(), Errno>,
+    backoffs: &[Duration],
+    mut sleep: impl FnMut(Duration),
+) -> std::result::Result<(), Errno> {
+    let mut delays = backoffs.iter().copied();
+    loop {
+        match attempt() {
+            Ok(()) => return Ok(()),
+            Err(Errno::BUSY) => {
+                let Some(delay) = delays.next() else {
+                    return Err(Errno::BUSY);
+                };
+                sleep(delay);
+            }
+            Err(error) => return Err(error),
+        }
     }
 }
 
@@ -644,5 +682,62 @@ mod tests {
         );
         assert!(!build_path.exists(), "build scratch survived publication");
         assert!(valid_chain(&destination, id, None, &diff_id));
+    }
+
+    #[test]
+    fn unmount_retries_transient_ebusy_and_succeeds() {
+        let mut attempts = 0_usize;
+        let mut slept = Vec::new();
+        let backoffs = [Duration::from_millis(10), Duration::from_millis(20)];
+        let result = retry_unmount_busy(
+            || {
+                attempts += 1;
+                if attempts < 3 {
+                    Err(Errno::BUSY)
+                } else {
+                    Ok(())
+                }
+            },
+            &backoffs,
+            |delay| slept.push(delay),
+        );
+        assert_eq!(result, Ok(()));
+        assert_eq!(attempts, 3);
+        assert_eq!(slept, backoffs);
+    }
+
+    #[test]
+    fn unmount_fails_immediately_on_non_busy_error() {
+        let mut attempts = 0_usize;
+        let mut slept = Vec::new();
+        let result = retry_unmount_busy(
+            || {
+                attempts += 1;
+                Err(Errno::PERM)
+            },
+            &OVERLAY_UNMOUNT_BACKOFFS,
+            |delay| slept.push(delay),
+        );
+        assert_eq!(result, Err(Errno::PERM));
+        assert_eq!(attempts, 1);
+        assert!(slept.is_empty());
+    }
+
+    #[test]
+    fn unmount_stops_after_bounded_ebusy_retries() {
+        let mut attempts = 0_usize;
+        let mut slept = Vec::new();
+        let backoffs = [Duration::from_millis(5), Duration::from_millis(15)];
+        let result = retry_unmount_busy(
+            || {
+                attempts += 1;
+                Err(Errno::BUSY)
+            },
+            &backoffs,
+            |delay| slept.push(delay),
+        );
+        assert_eq!(result, Err(Errno::BUSY));
+        assert_eq!(attempts, backoffs.len() + 1);
+        assert_eq!(slept, backoffs);
     }
 }

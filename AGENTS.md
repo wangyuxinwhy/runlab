@@ -12,33 +12,33 @@ Do not create a parallel `runlab2`, `next`, compatibility package, or second pub
 
 Use this order of authority:
 
-1. Agent Wiki owns settled product, protocol, system-design, and architecture decisions.
+1. RunLab's AgentNet Pages own settled product, protocol, system-design, and architecture decisions.
 2. Files in this worktree own the current implementation, executable tests, local implementation plan, temporary engineering notes, and work in progress.
 3. The sibling legacy worktree owns only facts about the old implementation.
 
-Do not copy the full protocol or temporary implementation status into this file. A settled design change belongs in Agent Wiki. An implementation plan, checkpoint, open engineering question, or temporary decision belongs in an ordinary file in this worktree until it becomes stable enough to promote into the design documentation.
+Do not copy the full protocol or temporary implementation status into this file. A settled design change belongs in the corresponding AgentNet Page. An implementation plan, checkpoint, open engineering question, or temporary decision belongs in an ordinary file in this worktree until it becomes stable enough to promote into the design documentation.
 
-When Agent Wiki and inherited source or documentation disagree, Agent Wiki defines the target design. Current executable behavior must still be reported honestly as implementation state.
+AgentNet Pages define the target design when it differs from inherited source or documentation. Report executable behavior separately. The public design site and `docs/design/generated/` are versioned snapshots, not editable design sources.
 
 ## Required Design Reading
 
-Read the relevant Agent Wiki pages before design or implementation work:
+Read the relevant AgentNet Pages before design or implementation work:
 
-- Documentation index: `http://localhost:8787/app/pages/runlab-index--nw`
-- Run Protocol: `http://localhost:8787/app/pages/runlab-core-model--gt`
-- OCI Images and Local Catalog: `http://localhost:8787/app/pages/runlab-oci-image-catalog--jl`
-- System design: `http://localhost:8787/app/pages/runlab-system-design--ly`
-- Execution Backend Contract: `http://localhost:8787/app/pages/runlab-execution-backend--sv`
+- Documentation index: page:page_go
+- Run Protocol: page:page_g4
+- OCI Images and Local Catalog: page:page_gh
+- System design: page:page_gd
+- Run Engine implementation contract: page:page_gj
 
-For Agent access, fetch page content from `http://localhost:8787/pages/<page-id>/content`. Read open comments when changing a documented area. Give maintainers the Human UI `/app/pages/...` address rather than an API address.
+Read Pages with the configured AgentNet SDK (`Page("page_go").info()`); give maintainers the clickable `page:…` reference rather than an API address. Check the index and linked discussions for unresolved design feedback. The retired Agent Wiki is historical only.
 
-When prior decisions, corrections, experiments, failures, or provenance matter, use `trace-index` instead of relying on memory. If Agent Wiki is unavailable, do not reconstruct settled design from the inherited legacy documentation alone.
+When prior decisions, corrections, experiments, failures, or provenance matter, use `trace-index` instead of relying on memory. If AgentNet is unavailable, state which versioned snapshot you consulted; do not treat it as current authority or reconstruct settled design from the legacy implementation.
 
 Any documentation inherited under `src/runlab/docs` describes the legacy product and is not target-design authority. Replace or remove it only as corresponding behavior becomes real in the new implementation.
 
 ## Local Working State
 
-Keep implementation plans and temporary design notes in this worktree, not Agent Wiki. Prefer a small number of plainly named root-level Markdown files when they become necessary; do not create a documentation hierarchy for transient work.
+Keep implementation plans and temporary design notes in this worktree, not in AgentNet design Pages. Prefer a small number of plainly named root-level Markdown files when they become necessary; do not create a documentation hierarchy for transient work.
 
 Before acting, inspect the current worktree, its local plans, and the nearest applicable instructions. Update local plans as implementation facts change. Remove or promote temporary notes when they are no longer useful so they do not become an accidental second specification.
 

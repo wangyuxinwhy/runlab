@@ -2,6 +2,21 @@
 
 All notable public changes to RunLab are documented here.
 
+## [0.2.1] - 2026-12-02
+
+### Added
+
+- The public SQL `runs` Relation now projects nine diagnostic fact columns directly from persisted completion records: `primary_signal`, `primary_create_status`, `primary_start_status`, `engine_error_kind`, `engine_error_path`, `engine_error_reason`, `error_count`, `first_error_stage`, and `first_error_message`.
+- `runlab query run` now automatically reads bounded UTF-8 SQL from piped stdin when positional `SQL`, `--file`, and `--stdin` are all omitted, while keeping explicit `--stdin` support and failing immediately with an `invalid_input` usage hint when stdin is a terminal.
+
+### Fixed
+
+- `NativeEngine` OverlayFS snapshot unmounts now retry transient `EBUSY` errors with bounded backoff on the explicit `OverlayMount::unmount` path to tolerate brief host scanner inspection of newly materialized layers, while keeping `Drop` non-blocking.
+
+### Compatibility
+
+- The Run Protocol, database schema (version 6), existing public SQL columns, and macOS Managed VM protocol remain unchanged and backward compatible with 0.2.0.
+
 ## [0.2.0] - 2026-08-30
 
 ### Added
@@ -57,6 +72,7 @@ Initial public release.
 - RunLab database schema 6 is the first public storage contract. Earlier private development States are migrated where the implementation has direct evidence; newer schemas are rejected.
 - The public CLI, JSON envelopes, Live Event shapes, Observation documents, Run deletion plans, and release manifest each carry their own explicit schema version.
 
+[0.2.1]: https://github.com/wangyuxinwhy/runlab/releases/tag/v0.2.1
 [0.2.0]: https://github.com/wangyuxinwhy/runlab/releases/tag/v0.2.0
 [0.1.1]: https://github.com/wangyuxinwhy/runlab/releases/tag/v0.1.1
 [0.1.0]: https://github.com/wangyuxinwhy/runlab/releases/tag/v0.1.0

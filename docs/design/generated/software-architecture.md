@@ -1,6 +1,6 @@
 ---
 title: "RunLab 软件架构"
-description: "定义 RunLab 的长期模块责任、依赖方向、Image 与执行数据路径及抽象准入规则。"
+description: "定义 run_protocol、run_engine 和 runlab 三个 Rust package 的长期职责与单向依赖，以及 Image、执行和产品查询的数据路径，并说明何时才应引入新的执行抽象。"
 ---
 
 <!-- Generated design snapshot. Do not edit directly. -->

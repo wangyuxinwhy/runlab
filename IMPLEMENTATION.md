@@ -1,6 +1,6 @@
 # 当前实现状态
 
-本文只记录当前 worktree 的工程事实和剩余门禁。稳定产品、协议与架构由 [RunLab Agent Wiki](http://localhost:8787/app/pages/runlab-index--nw) 拥有。
+本文只记录当前 worktree 的工程事实和剩余门禁。稳定产品、协议与架构由 AgentNet 的 RunLab 设计文档维护，入口为 page:page_go。
 
 ## 已实现
 

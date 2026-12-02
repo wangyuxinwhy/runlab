@@ -1,6 +1,6 @@
 ---
 title: "Run Input"
-description: "定义可直接执行的 RunInput，以及 OCI 配置、标准输入、输出限制、超时和网络控制。"
+description: "定义可直接交给 RunEngine 的 RunInput：每个 Program 的 OCI 初始环境与运行配置、标准输入和 Secrets，以及整次执行的超时、网络与最终环境捕获控制；同时规定输出保留上限和输入比较规则。"
 ---
 
 <!-- Generated design snapshot. Do not edit directly. -->

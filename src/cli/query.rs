@@ -1,4 +1,4 @@
-use std::io::Read as _;
+use std::io::{IsTerminal as _, Read as _};
 #[cfg(not(target_os = "macos"))]
 use std::path::Path;
 use std::path::PathBuf;
@@ -18,7 +18,7 @@ const MAX_BOUND: usize = 1024 * 1024;
 pub(super) enum QueryCommand {
     /// Run one bounded read-only SQL statement against public Relations.
     #[command(
-        after_long_help = "Behavior:\n  Reads the existing Run catalog without changing it. Only the public Relations\n  shown by schema list/get are accessible. Output is bounded by rows, cell bytes,\n  total serialized row bytes, and time.\n\nExamples:\n  runlab query run \"SELECT run_id, initial_image_name, lifecycle FROM runs ORDER BY accepted_at DESC LIMIT 10\"\n  runlab query run --stdin <<'SQL'\n  SELECT run_id, primary_exit_code\n  FROM runs\n  WHERE json_extract(labels, '$.suite') = 'swe-bench'\n  ORDER BY accepted_at DESC;\n  SQL"
+        after_long_help = "Behavior:\n  Reads the existing Run catalog without changing it. Only the public Relations\n  shown by schema list/get are accessible. Output is bounded by rows, cell bytes,\n  total serialized row bytes, and time. When SQL, --file, and --stdin are omitted\n  and stdin is not a terminal, SQL is read automatically from stdin.\n\nExamples:\n  runlab query run \"SELECT run_id, initial_image_name, lifecycle FROM runs ORDER BY accepted_at DESC LIMIT 10\"\n  runlab query run <<'SQL'\n  SELECT run_id, primary_exit_code\n  FROM runs\n  WHERE json_extract(labels, '$.suite') = 'swe-bench'\n  ORDER BY accepted_at DESC;\n  SQL"
     )]
     Run(QueryRunArgs),
 }
@@ -26,12 +26,12 @@ pub(super) enum QueryCommand {
 #[derive(Debug, Args)]
 #[command(group(
     ArgGroup::new("input")
-        .required(true)
+        .required(false)
         .multiple(false)
         .args(["sql", "file", "stdin"])
 ))]
 pub(super) struct QueryRunArgs {
-    /// SQL statement to execute. Prefer --file or --stdin for multiline SQL.
+    /// SQL statement to execute. Omit to read piped SQL from stdin, or pass --file / --stdin.
     sql: Option<String>,
     /// Read the SQL statement from a UTF-8 file.
     #[arg(long, value_name = "FILE")]
@@ -114,6 +114,12 @@ impl QueryRunArgs {
     }
 
     fn read_sql(&self) -> Result<String> {
+        let stdin = std::io::stdin();
+        let is_terminal = stdin.is_terminal();
+        self.read_sql_from(is_terminal, stdin.lock())
+    }
+
+    fn read_sql_from(&self, stdin_is_terminal: bool, stdin: impl std::io::Read) -> Result<String> {
         if let Some(sql) = &self.sql {
             if sql.len() > MAX_SQL_INPUT_BYTES {
                 return Err(crate::error::invalid_input(
@@ -130,10 +136,15 @@ impl QueryRunArgs {
                 .with_context(|| format!("failed to open SQL file {}", path.display()))?;
             return read_bounded(file, &format!("SQL file {}", path.display()));
         }
-        if self.stdin {
-            return read_bounded(std::io::stdin().lock(), "SQL from stdin");
+        if self.stdin || !stdin_is_terminal {
+            return read_bounded(stdin, "SQL from stdin");
         }
-        unreachable!("clap requires exactly one SQL input")
+        Err(crate::error::invalid_input(
+            anyhow::anyhow!(
+                "no SQL statement provided\nHint: pass SQL as a positional argument (`runlab query run \"SELECT ...\"`), pipe SQL to stdin, or pass `--file FILE` / `--stdin`"
+            ),
+            "query_input",
+        ))
     }
 }
 
@@ -157,4 +168,52 @@ fn read_bounded(reader: impl std::io::Read, source: &str) -> Result<String> {
                 "query_input",
             )
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use super::QueryRunArgs;
+
+    fn empty_args() -> QueryRunArgs {
+        QueryRunArgs {
+            sql: None,
+            file: None,
+            stdin: false,
+            limit: 100,
+            max_cell_bytes: 64 * 1024,
+            max_output_bytes: 64 * 1024,
+            timeout_seconds: 30,
+        }
+    }
+
+    #[test]
+    fn reads_piped_stdin_without_explicit_flag() {
+        let args = empty_args();
+        let sql = args
+            .read_sql_from(false, Cursor::new(b"SELECT 1;\n"))
+            .expect("piped stdin sql");
+        assert_eq!(sql, "SELECT 1;\n");
+    }
+
+    #[test]
+    fn rejects_missing_sql_on_terminal_without_blocking() {
+        let args = empty_args();
+        let error = args
+            .read_sql_from(true, Cursor::new(b""))
+            .expect_err("terminal requires sql input");
+        assert!(error.to_string().contains("no SQL statement provided"));
+        assert!(error.to_string().contains("positional argument"));
+    }
+
+    #[test]
+    fn explicit_stdin_flag_reads_even_when_stdin_is_terminal() {
+        let mut args = empty_args();
+        args.stdin = true;
+        let sql = args
+            .read_sql_from(true, Cursor::new(b"SELECT 2;"))
+            .expect("explicit stdin flag");
+        assert_eq!(sql, "SELECT 2;");
+    }
 }

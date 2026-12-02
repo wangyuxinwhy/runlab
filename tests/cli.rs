@@ -1661,11 +1661,29 @@ fn schema_and_query_expose_only_bounded_public_run_facts() {
 
     let schema = run_with_state(&state, &["schema", "get", "runs", "--compact"]);
     assert_success(&schema);
-    assert!(
-        json_output(&schema)["objects"][0]["columns"]
-            .as_array()
-            .is_some_and(|columns| columns.iter().any(|column| column["name"] == "labels"))
-    );
+    let schema_columns = json_output(&schema)["objects"][0]["columns"]
+        .as_array()
+        .cloned()
+        .expect("runs columns");
+    for expected in [
+        "labels",
+        "primary_signal",
+        "primary_create_status",
+        "primary_start_status",
+        "engine_error_kind",
+        "engine_error_path",
+        "engine_error_reason",
+        "error_count",
+        "first_error_stage",
+        "first_error_message",
+    ] {
+        assert!(
+            schema_columns
+                .iter()
+                .any(|column| column["name"] == expected),
+            "missing public runs column: {expected}"
+        );
+    }
 
     let query = run_with_state(
         &state,
@@ -1713,6 +1731,52 @@ fn schema_and_query_expose_only_bounded_public_run_facts() {
         assert!(!rejected.status.success(), "SQL was allowed: {sql}");
         assert!(rejected.stdout.is_empty());
     }
+}
+
+#[test]
+fn query_run_auto_detects_piped_stdin_and_rejects_empty_or_conflicting_inputs() {
+    let temporary = tempfile::tempdir().expect("temporary directory");
+    let state = temporary.path().join("state");
+    let layout = create_layout(temporary.path());
+    let (manifest, _) = import_described_image(&state, &layout);
+    insert_terminal_run(&state, "550e8400-e29b-41d4-a716-446655440000", &manifest);
+
+    let piped = run_with_state_stdin(
+        &state,
+        &["query", "run"],
+        b"SELECT primary_create_status, primary_start_status, primary_signal, engine_error_kind, error_count, first_error_stage FROM runs\n",
+    );
+    assert_success(&piped);
+    let piped_row = &json_output(&piped)["rows"][0];
+    assert_eq!(piped_row["primary_create_status"], "succeeded");
+    assert_eq!(piped_row["primary_start_status"], "succeeded");
+    assert!(piped_row["primary_signal"].is_null());
+    assert!(piped_row["engine_error_kind"].is_null());
+    assert_eq!(piped_row["error_count"], 0);
+    assert!(piped_row["first_error_stage"].is_null());
+
+    let explicit_stdin = run_with_state_stdin(
+        &state,
+        &["query", "run", "--stdin"],
+        b"SELECT COUNT(*) AS n FROM runs\n",
+    );
+    assert_success(&explicit_stdin);
+    assert_eq!(json_output(&explicit_stdin)["rows"][0]["n"], 1);
+
+    let empty_piped = run_with_state_stdin(&state, &["query", "run"], b"   \n");
+    assert!(!empty_piped.status.success());
+    assert_eq!(
+        json_output_from_stderr(&empty_piped)["stage"],
+        "query_input"
+    );
+
+    let conflicting = run_with_state_stdin(
+        &state,
+        &["query", "run", "SELECT 1", "--stdin"],
+        b"SELECT 2\n",
+    );
+    assert!(!conflicting.status.success());
+    assert_eq!(json_output_from_stderr(&conflicting)["stage"], "arguments");
 }
 
 #[cfg(unix)]
@@ -2461,6 +2525,28 @@ fn run_with_state(state: &Path, arguments: &[&str]) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_runlab"));
     command.arg("--state").arg(state).args(arguments);
     command.output().expect("runlab process")
+}
+
+fn run_with_state_stdin(state: &Path, arguments: &[&str], stdin_bytes: &[u8]) -> Output {
+    use std::io::Write as _;
+    use std::process::Stdio;
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_runlab"))
+        .arg("--state")
+        .arg(state)
+        .args(arguments)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("runlab process");
+    child
+        .stdin
+        .take()
+        .expect("piped stdin")
+        .write_all(stdin_bytes)
+        .expect("write stdin");
+    child.wait_with_output().expect("runlab output")
 }
 
 fn assert_success(output: &Output) {
