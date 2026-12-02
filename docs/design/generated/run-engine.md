@@ -1,6 +1,6 @@
 ---
 title: "Run Engine"
-description: "定义 RunEngine::run 的内部验证、执行顺序、计时、终结、结果收集和错误边界。"
+description: "说明 RunEngine::run 如何先验证输入与能力，再按受控依赖程序到 primary 的顺序执行，并通过有界计时、停止与结果收集决定返回 RunOutput 还是 EngineError。"
 ---
 
 <!-- Generated design snapshot. Do not edit directly. -->

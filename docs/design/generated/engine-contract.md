@@ -1,6 +1,6 @@
 ---
 title: "Run Engine 实现契约"
-description: "定义 Run Engine 的输入验证、OCI 执行、事实收集、最终环境、清理和恢复接口责任。"
+description: "定义 Run Engine 的 Rust 接口及输入验证、OCI 执行、事实收集、最终环境和调用内清理责任，并明确排除持久身份、结果发布与跨进程恢复。"
 ---
 
 <!-- Generated design snapshot. Do not edit directly. -->

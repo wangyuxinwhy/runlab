@@ -15,15 +15,15 @@
     },
     {
       "output": "run-protocol.md",
-      "sha256": "c0b5d5a75e34b484fca299368717f412f20ced65ae1b98231d5f59152af3b7db"
+      "sha256": "c5040bb0759df61f8174b1858d2dba3fd049da02578114e71687d6a941e23a0a"
     },
     {
       "output": "run-input.md",
-      "sha256": "152483ac9156b45091330dcdb452dbc9061e10ea9d51642965c7a0be4278bd09"
+      "sha256": "3a5fecbf37c8c46e89e75a88fe45a3faee1e9538aa2eae844c5b16b7133857b3"
     },
     {
       "output": "run-engine.md",
-      "sha256": "23b04a3abd6fab1b77e9c00f9c9f2ef49780966bd9bd5b27c43656c37d594e08"
+      "sha256": "b1e7cf2d1ecd6ad2f66e85b7969502e421d82e9e6acbbdabb8123e673307b64a"
     },
     {
       "output": "run-output.md",
@@ -63,7 +63,7 @@
     },
     {
       "output": "software-architecture.md",
-      "sha256": "00e5de3bc78c652eee54d8fb1469d86733da56aa8a77f03b3b6972d02888197b"
+      "sha256": "4788d553f57958de7bb9e8d43654467536db5e53215ddd56853fa5f070681336"
     },
     {
       "output": "oci-images.md",
@@ -75,7 +75,7 @@
     },
     {
       "output": "engine-contract.md",
-      "sha256": "91493aff158096b3a8ea7a6faea0a4f3851899edd015c2b315a1e5229b368b45"
+      "sha256": "592476faafbc77fe4532a7b64f3621c4bcd4e020a6603fa4b754e8d757f3a53a"
     },
     {
       "output": "native-linux.md",
@@ -83,7 +83,7 @@
     },
     {
       "output": "macos-managed-vm.md",
-      "sha256": "93bfbf5fc76d4905ac1ba5918b1715cc52c7a427585005fcd4e021a01be0d538"
+      "sha256": "a38dfb4493799139d6748eee581d2a3b8a58729574b8ad09a32a3bdad80de4be"
     }
   ]
 }

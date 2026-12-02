@@ -1,6 +1,6 @@
 ---
 title: "Run Protocol"
-description: "定义 RunInput、RunEngine::run、RunOutput 与 EngineError 组成的纯程序执行协议。"
+description: "定义基于 OCI、由 RunInput、RunEngine::run、RunOutput 和 EngineError 组成且独立于传输与存储的程序执行协议，并区分应记录在 RunOutput 中的执行结果与无法形成可信输出的 EngineError。"
 ---
 
 <!-- Generated design snapshot. Do not edit directly. -->
