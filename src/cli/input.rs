@@ -9,6 +9,7 @@ use crate::run::RunId;
 const MAX_RUN_IDS: usize = 1000;
 const MAX_RUN_IDS_BYTES: usize = 64 * 1024;
 
+#[cfg(target_os = "linux")]
 pub(super) fn read_optional_run_ids(source: Option<&Path>) -> Result<BTreeSet<String>> {
     source.map_or_else(|| Ok(BTreeSet::new()), read_required_run_ids)
 }

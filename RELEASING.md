@@ -4,7 +4,7 @@ Publishing source, publishing three Cargo packages, deploying documentation, cre
 
 ## Prepare a release candidate
 
-1. Confirm the worktree is clean and `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `runlab --version`, bundled docs, the managed-VM handshake, and the release manifest agree.
+1. Confirm the worktree is clean and `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `runlab --version`, bundled docs, and the release manifest agree.
 2. Run the complete repository verification:
 
    ```bash
@@ -19,13 +19,13 @@ Publishing source, publishing three Cargo packages, deploying documentation, cre
    scripts/test-installer.sh
    ```
 
-3. On the managed Linux data plane, inspect disk capacity and run `scripts/verify-linux.sh` as root with the small, digest-pinned Alpine OCI Image Layout used by the real-`runc` fixtures. Do not substitute an arbitrary Catalog Image: large root filesystems materially change Final Environment capture and filesystem-sync cost. Preserve at least 20% of the 32 GiB planning budget and remove only this release candidate's temporary build paths.
-4. Install the macOS release candidate into the fixed Managed VM, execute a deterministic Run through real `runc`, and verify interruption, stdout, stderr, Final Environment retrieval, and zero invocation residue.
+3. On a native Linux host (or the `linux-native-e2e` GitHub Actions job), inspect disk capacity and run `scripts/verify-linux.sh` as root with the small, digest-pinned Alpine OCI Image Layout produced by `scripts/fetch-e2e-fixture.sh`. Do not substitute an arbitrary Catalog Image: large root filesystems materially change Final Environment capture and filesystem-sync cost. Remove this release candidate's temporary staging and build paths after validation.
+4. Install the Linux release candidate on Linux, execute a deterministic Run through real `runc`, and verify interruption, stdout, stderr, Final Environment retrieval, and zero invocation residue.
 5. Run the private release regression against the exact candidate artifacts. Do not copy its trace, tasks, Rubrics, Runs, scores, or private measurements into the public repository.
 
 ## Build a Draft GitHub Release
 
-Merge the release PR, then push one annotated `vVERSION` tag. The Release workflow verifies the tag against the root package and Changelog, builds native Linux and macOS binaries, obtains digest-pinned `runc` 1.5.1 binaries, assembles platform archives, and creates or updates a Draft Release.
+Merge the release PR, then push one annotated `vVERSION` tag. The Release workflow verifies the tag against the root package and Changelog, builds native Linux (`x86_64` and `aarch64`) binaries, obtains digest-pinned `runc` 1.5.1 binaries, assembles platform archives, and creates or updates a Draft Release.
 
 The workflow is retry-safe: it edits an existing Draft and replaces same-name assets instead of assuming a previous attempt made no external changes. Release notes come from the exact Changelog section rather than a tag-message heuristic.
 

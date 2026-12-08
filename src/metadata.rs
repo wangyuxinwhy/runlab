@@ -32,16 +32,6 @@ impl Metadata {
         }
         Ok(metadata)
     }
-
-    #[cfg(target_os = "macos")]
-    pub(crate) fn description(&self) -> Option<&str> {
-        self.description.as_deref()
-    }
-
-    #[cfg(target_os = "macos")]
-    pub(crate) fn labels(&self) -> &BTreeMap<String, String> {
-        &self.labels
-    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

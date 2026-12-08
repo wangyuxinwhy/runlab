@@ -3,7 +3,6 @@ use std::path::PathBuf;
 use anyhow::Result;
 use clap::Subcommand;
 
-#[cfg(not(target_os = "macos"))]
 use crate::state::State;
 
 const MAX_OBSERVATION_DOCUMENT_BYTES: usize = 1024 * 1024;
@@ -58,7 +57,6 @@ pub(super) enum ObservationTypeCommand {
     },
 }
 
-#[cfg(not(target_os = "macos"))]
 pub(super) fn execute(state_path: &std::path::Path, command: &ObservationCommand) -> Result<u8> {
     match command {
         ObservationCommand::Type { command } => match command {
@@ -106,41 +104,6 @@ pub(super) fn execute(state_path: &std::path::Path, command: &ObservationCommand
         }
     }
     Ok(0)
-}
-
-#[cfg(target_os = "macos")]
-pub(super) fn execute_managed(command: &ObservationCommand) -> Result<u8> {
-    let vm = crate::managed_vm::ManagedVm::new();
-    let output = match command {
-        ObservationCommand::Type { command } => match command {
-            ObservationTypeCommand::Register { document } => {
-                let bytes = read_document(document, "Observation Type document")?;
-                crate::observation::parse_type_definition(&bytes).map_err(|error| {
-                    crate::error::invalid_input(error, "observation_type_register")
-                })?;
-                vm.forward_observation_document(&["type", "register"], &bytes)?
-            }
-            ObservationTypeCommand::Get { observation_type } => {
-                vm.forward_observation_type_get(observation_type)?
-            }
-            ObservationTypeCommand::List { limit, after } => {
-                vm.forward_observation_type_list(*limit, after.as_deref())?
-            }
-        },
-        ObservationCommand::Submit { document } => {
-            let bytes = read_document(document, "Observation document")?;
-            crate::observation::parse_submission(&bytes)
-                .map_err(|error| crate::error::invalid_input(error, "observation_input"))?;
-            vm.forward_observation_document(&["submit"], &bytes)?
-        }
-        ObservationCommand::Retract { document } => {
-            let bytes = read_document(document, "Observation retraction document")?;
-            crate::observation::parse_retraction(&bytes)
-                .map_err(|error| crate::error::invalid_input(error, "observation_input"))?;
-            vm.forward_observation_document(&["retract"], &bytes)?
-        }
-    };
-    super::emit_forwarded(&output)
 }
 
 fn read_document(source: &std::path::Path, label: &str) -> Result<Vec<u8>> {

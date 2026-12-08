@@ -1,5 +1,3 @@
-#![cfg(not(target_os = "macos"))]
-
 use std::fmt::Write as _;
 use std::fs;
 use std::io::Cursor;
@@ -23,16 +21,18 @@ fn help_exposes_only_the_minimal_product_surface() {
     for command in ["exec", "schema", "query", "storage"] {
         assert!(top_stdout.contains(command), "missing command: {command}");
     }
-    for removed in ["docker", "managed-service", "runtime-config"] {
+    for removed in [
+        "docker",
+        "managed-service",
+        "runtime-config",
+        "vm",
+        "__managed-vm-handshake",
+    ] {
         assert!(
             !top_stdout.contains(removed),
-            "legacy command leaked: {removed}"
+            "removed command leaked: {removed}"
         );
     }
-    #[cfg(target_os = "macos")]
-    assert!(top_stdout.contains("vm"));
-    #[cfg(not(target_os = "macos"))]
-    assert!(!top_stdout.contains("vm"));
 
     let image = run(&["image", "--help"]);
     assert_success(&image);
@@ -518,6 +518,7 @@ fn image_export_round_trips_catalog_and_final_images_without_overwrite() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn storage_prune_removes_only_rebuildable_and_unreferenced_content() {
     let temporary = tempfile::tempdir().expect("temporary directory");
     let state = temporary.path().join("state");
@@ -567,6 +568,7 @@ fn storage_prune_removes_only_rebuildable_and_unreferenced_content() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn storage_prune_fails_closed_before_removing_any_path() {
     let temporary = tempfile::tempdir().expect("temporary directory");
     let state = temporary.path().join("state");
@@ -641,6 +643,7 @@ fn storage_prune_fails_closed_before_removing_any_path() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn storage_prune_fails_closed_when_snapshot_references_cannot_be_derived() {
     let temporary = tempfile::tempdir().expect("temporary directory");
     let state = temporary.path().join("state");
@@ -713,6 +716,7 @@ fn storage_prune_fails_closed_when_snapshot_references_cannot_be_derived() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn storage_reference_graph_checks_layer_presence_and_size_without_digest_scanning() {
     let temporary = tempfile::tempdir().expect("temporary directory");
     let state = temporary.path().join("state");
@@ -759,6 +763,7 @@ fn storage_reference_graph_checks_layer_presence_and_size_without_digest_scannin
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn storage_prune_reports_orphan_inventory_removal_as_cold_cache() {
     let temporary = tempfile::tempdir().expect("temporary directory");
     let state = temporary.path().join("state");
@@ -836,6 +841,7 @@ fn run_delete_apply_reports_a_busy_writer_as_retryable_conflict() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn storage_prune_check_can_exclude_terminal_run_roots_without_mutation() {
     let temporary = tempfile::tempdir().expect("temporary directory");
     let state = temporary.path().join("state");
@@ -878,6 +884,7 @@ fn storage_prune_check_can_exclude_terminal_run_roots_without_mutation() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn storage_prune_apply_refuses_concurrent_state_use() {
     let temporary = tempfile::tempdir().expect("temporary directory");
     let state = temporary.path().join("state");
@@ -900,6 +907,7 @@ fn storage_prune_apply_refuses_concurrent_state_use() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 #[expect(
     clippy::too_many_lines,
     reason = "the end-to-end test verifies one deletion and retry contract without hidden fixture state"
@@ -1315,6 +1323,7 @@ fn run_reconcile_publishes_a_durably_staged_engine_result() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn run_reconcile_publishes_interrupted_only_when_engine_was_not_started() {
     let temporary = tempfile::tempdir().expect("temporary directory");
     let state = temporary.path().join("state");
@@ -1436,51 +1445,6 @@ fn schema_and_query_help_expose_the_bounded_public_surface() {
     }
     assert!(stdout.contains("Only the public Relations"));
     assert!(stdout.contains("schema list/get"));
-}
-
-#[test]
-fn managed_vm_surface_is_narrow() {
-    #[cfg(target_os = "macos")]
-    {
-        let vm_help = run(&["vm", "--help"]);
-        assert_success(&vm_help);
-        let stdout = text(&vm_help.stdout);
-        assert!(!stdout.contains("--state"));
-        for command in ["create", "start", "install", "stop", "status"] {
-            assert!(stdout.contains(&format!("\n  {command} ")));
-        }
-        for deferred in ["delete", "exec", "shell"] {
-            assert!(!stdout.contains(&format!("\n  {deferred} ")));
-        }
-
-        let install_help = run(&["vm", "install", "--help"]);
-        assert_success(&install_help);
-        let stdout = text(&install_help.stdout);
-        assert!(!stdout.contains("--binary"));
-        assert!(!stdout.contains("--runc"));
-
-        let state = tempfile::tempdir().expect("temporary state");
-        let invalid = run_with_state(state.path(), &["vm", "status"]);
-        assert!(!invalid.status.success());
-        assert!(invalid.stdout.is_empty());
-        assert!(text(&invalid.stderr).contains("--state does not apply"));
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        let help = run(&["--help"]);
-        assert_success(&help);
-        assert!(!text(&help.stdout).contains("__managed-vm-handshake"));
-        let handshake = run(&["__managed-vm-handshake"]);
-        assert_success(&handshake);
-        let value: Value = serde_json::from_slice(&handshake.stdout).expect("handshake JSON");
-        assert_eq!(value["schema_version"], 1);
-        assert_eq!(value["transport_version"], 1);
-        assert_eq!(value["runlab_version"], env!("CARGO_PKG_VERSION"));
-        assert_eq!(value["os"], "linux");
-        assert_eq!(value["architecture"], std::env::consts::ARCH);
-        assert_eq!(value["capabilities"], json!(["native-engine", "state-cli"]));
-    }
 }
 
 #[test]
@@ -2001,6 +1965,7 @@ fn insert_terminal_run(state: &Path, run_id: &str, manifest: &Value) {
     insert_terminal_run_with_final(state, run_id, manifest, manifest);
 }
 
+#[cfg(target_os = "linux")]
 fn oci_blob_path(state: &Path, digest: &str) -> PathBuf {
     state.join("oci/blobs/sha256").join(
         digest
@@ -2501,6 +2466,7 @@ fn write_blob(layout: &Path, descriptor: &Descriptor, bytes: &[u8]) {
     fs::write(layout.join("blobs/sha256").join(encoded), bytes).expect("write blob");
 }
 
+#[cfg(target_os = "linux")]
 fn write_state_blob(state: &Path, descriptor: &Descriptor, bytes: &[u8]) {
     fs::write(oci_blob_path(state, descriptor.digest().as_ref()), bytes).expect("write State blob");
 }

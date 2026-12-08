@@ -1,17 +1,15 @@
 ---
 title: Supported Platforms
-description: Native Linux and macOS Managed VM release profiles.
+description: Native Linux release profiles and prerequisites.
 ---
 
 # Supported Platforms
 
-RunLab supports:
+RunLab supports Linux only:
 
-- Linux x86-64 and Linux ARM64 through `NativeEngine` and `runc`.
-- Intel and Apple Silicon macOS through a fixed Lima/VZ Linux VM containing the same-version Linux RunLab binary.
+- Linux x86-64 (`x86_64-unknown-linux-gnu`) through `NativeEngine` and `runc`.
+- Linux ARM64 (`aarch64-unknown-linux-gnu`) through `NativeEngine` and `runc`.
 
-Windows is not supported. macOS is not a separate execution backend: the host CLI transports exact inputs to the managed Linux data plane and verifies returned files and structured results.
+macOS and Windows are not supported. RunLab does not ship or manage a local Linux VM.
 
-The macOS profile supports declarative read-only VirtioFS shares. The VM configuration maps a macOS directory to `/mnt/runlab-shares/<name>`; OCI configuration performs the separate Guest-to-container bind. Share contents retain Host filesystem semantics and are external mutable state, so use an OCI Image when content identity or portable Linux semantics matter.
-
-The release profile fixes the Rust toolchain, MSRV, `runc` version, Managed VM architecture, and expected Linux prerequisites. A platform claim is made only after the release artifact itself passes its native installation and execution gate.
+The release profile fixes the Rust toolchain, MSRV, `runc` version (1.5.1), unified cgroup v2, OverlayFS, and expected Linux prerequisites (`ip`, `iptables`, `ip6tables`, `nsenter`, and `net.ipv4.ip_forward=1` for egress). A platform claim is made only after the release artifact itself passes its native installation and execution gate.

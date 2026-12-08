@@ -22,7 +22,6 @@ binary=""
 target=""
 output_root=""
 version=""
-guest_binary=""
 runc_binary=""
 runc_license=""
 runc_notice=""
@@ -33,7 +32,6 @@ while [[ "$#" -gt 0 ]]; do
         --target) target="$2"; shift 2 ;;
         --output-root) output_root="$2"; shift 2 ;;
         --version) version="${2#v}"; shift 2 ;;
-        --guest-binary) guest_binary="$2"; shift 2 ;;
         --runc-binary) runc_binary="$2"; shift 2 ;;
         --runc-license) runc_license="$2"; shift 2 ;;
         --runc-notice) runc_notice="$2"; shift 2 ;;
@@ -61,11 +59,8 @@ install -m 0644 "$repository_root/THIRD_PARTY_NOTICES.md" "$staging_root/THIRD_P
 
 archive_entries=(LICENSE THIRD_PARTY_NOTICES.md runlab)
 case "$target" in
-    aarch64-apple-darwin) platform="macos"; bundle_architecture="aarch64" ;;
-    x86_64-apple-darwin) platform="macos"; bundle_architecture="x86_64" ;;
-    aarch64-unknown-linux-gnu) platform="linux"; bundle_architecture="aarch64" ;;
-    x86_64-unknown-linux-gnu) platform="linux"; bundle_architecture="x86_64" ;;
-    *) fail "unsupported release target: $target" ;;
+    aarch64-unknown-linux-gnu | x86_64-unknown-linux-gnu) ;;
+    *) fail "unsupported release target: $target (RunLab packages Linux targets only)" ;;
 esac
 
 [[ -x "$runc_binary" ]] || fail "pinned runc binary is missing or not executable: $runc_binary"
@@ -74,20 +69,8 @@ for required_file in "$runc_license" "$runc_notice"; do
 done
 install -m 0644 "$runc_license" "$staging_root/RUNC-LICENSE"
 install -m 0644 "$runc_notice" "$staging_root/RUNC-NOTICE"
-archive_entries+=(RUNC-LICENSE RUNC-NOTICE)
-
-if [[ "$platform" == "macos" ]]; then
-    [[ -f "$guest_binary" ]] || fail "macOS guest binary is missing: $guest_binary"
-    install -m 0755 "$guest_binary" "$staging_root/runlab-linux-$bundle_architecture"
-    install -m 0755 "$runc_binary" "$staging_root/runc-linux-$bundle_architecture"
-    archive_entries+=("runlab-linux-$bundle_architecture" "runc-linux-$bundle_architecture")
-else
-    if [[ -n "$guest_binary" ]]; then
-        fail "Linux release archives do not accept a Managed VM guest binary"
-    fi
-    install -m 0755 "$runc_binary" "$staging_root/runlab-runc"
-    archive_entries+=(runlab-runc)
-fi
+install -m 0755 "$runc_binary" "$staging_root/runlab-runc"
+archive_entries+=(RUNC-LICENSE RUNC-NOTICE runlab-runc)
 
 version_directory="$output_root/v$version"
 archive_name="runlab-v$version-$target.tar.gz"

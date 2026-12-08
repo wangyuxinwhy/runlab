@@ -1,13 +1,11 @@
-#[cfg(not(target_os = "macos"))]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use clap::Subcommand;
 
 #[derive(Clone, Debug, Subcommand)]
 pub(super) enum StorageCommand {
-    /// Report VM filesystem capacity, State usage, references, and reclaimable cache.
+    /// Report filesystem capacity, State usage, references, and reclaimable cache.
     Status,
     /// Plan or apply deletion of rebuildable cache and unreferenced OCI content.
     Prune {
@@ -28,7 +26,7 @@ pub(super) enum StoragePruneCommand {
     Apply,
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 pub(super) fn execute(state_path: &Path, command: StorageCommand) -> Result<u8> {
     let apply = matches!(
         command,
@@ -76,20 +74,10 @@ pub(super) fn execute(state_path: &Path, command: StorageCommand) -> Result<u8> 
     Ok(0)
 }
 
-#[cfg(target_os = "macos")]
-pub(super) fn execute_managed(command: &StorageCommand) -> Result<u8> {
-    let output = match command {
-        StorageCommand::Status => {
-            crate::managed_vm::ManagedVm::new().forward_storage(&["storage", "status"])
-        }
-        StorageCommand::Prune {
-            command: StoragePruneCommand::Check { without_runs },
-        } => crate::managed_vm::ManagedVm::new().forward_storage_prune_check(
-            &super::input::read_optional_run_ids(without_runs.as_deref())?,
-        ),
-        StorageCommand::Prune {
-            command: StoragePruneCommand::Apply,
-        } => crate::managed_vm::ManagedVm::new().forward_storage(&["storage", "prune", "apply"]),
-    };
-    super::emit_forwarded(&output?)
+#[cfg(not(target_os = "linux"))]
+pub(super) fn execute(_state_path: &Path, _command: StorageCommand) -> Result<u8> {
+    Err(crate::error::classify(
+        anyhow::anyhow!("storage commands require Linux"),
+        crate::error::ErrorFacts::before_run(crate::error::ErrorCategory::Unavailable, "storage"),
+    ))
 }

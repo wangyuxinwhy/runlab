@@ -15,16 +15,6 @@ OCI Image + Runtime Configuration + stdin + Secrets + controls
 
 RunLab consumes OCI Images but does not build them. See `runlab docs get how-to/build-images` when preparing one.
 
-## Check the local execution plane
-
-On macOS, confirm that the managed Linux VM is ready:
-
-```bash
-runlab vm status
-```
-
-If it is absent or stopped, discover the exact recovery commands with `runlab vm --help`. Linux runs `NativeEngine` directly and has no `vm` command.
-
 ## Select an Image
 
 List the local Catalog, then inspect the chosen name and immutable Manifest digest:
@@ -46,8 +36,6 @@ jq '.process.args = ["python", "-c", "print(\"ready\")"]' base.json >config.json
 ```
 
 RunLab does not invent a command DSL. Edit the standard JSON with `jq` or another JSON tool. Network is a Run control selected with `--network isolated|egress`; it is not written into `config.json`.
-
-On macOS, first declare read-only Host directories with `runlab vm config check/apply --document shares.json`. RunLab derives `/mnt/runlab-shares/<name>` inside the Guest. An OCI bind source must use that path or a child and contain `ro`; RunLab neither copies nor rewrites it. Share contents remain mutable external state, are not digested, and are not part of the Initial or Final Environment.
 
 ## Observe before preserving
 
@@ -118,7 +106,7 @@ After a Run is terminal, an external Method may derive a typed, persistent Obser
 
 ## Read the Final Environment
 
-Retrieve a known file, directory, or symlink without entering the VM data plane:
+Retrieve a known file, directory, or symlink from a Run's Final Environment:
 
 ```bash
 runlab filesystem get \
@@ -150,7 +138,7 @@ RunLab never overwrites the output path. External OCI tools can consume the arch
 
 ## Inspect and reclaim storage
 
-Inspect VM capacity, State allocation, immutable asset references, and currently reclaimable bytes:
+Inspect filesystem capacity, State allocation, immutable asset references, and currently reclaimable bytes:
 
 ```bash
 runlab storage status

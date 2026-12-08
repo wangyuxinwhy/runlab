@@ -85,7 +85,7 @@ fn serial_real_runc() -> MutexGuard<'static, ()> {
 }
 
 #[test]
-#[ignore = "set RUNLAB_NATIVE_E2E_OCI_LAYOUT and run as root on the runlab Linux VM"]
+#[ignore = "set RUNLAB_NATIVE_E2E_OCI_LAYOUT and run as root on Linux"]
 fn real_runc_lifecycle_capture_mounts_and_secrets() {
     let _serial = serial_real_runc();
     let RealRuncFixture {
@@ -186,7 +186,7 @@ fn real_runc_lifecycle_capture_mounts_and_secrets() {
 }
 
 #[test]
-#[ignore = "set RUNLAB_NATIVE_E2E_OCI_LAYOUT and run as root on the runlab Linux VM"]
+#[ignore = "set RUNLAB_NATIVE_E2E_OCI_LAYOUT and run as root on Linux"]
 fn real_runc_egress_network() {
     let _serial = serial_real_runc();
     let RealRuncFixture {
@@ -322,7 +322,7 @@ fn exercise_concurrent_egress(
 }
 
 #[test]
-#[ignore = "set RUNLAB_NATIVE_E2E_OCI_LAYOUT and run as root on the runlab Linux VM"]
+#[ignore = "set RUNLAB_NATIVE_E2E_OCI_LAYOUT and run as root on Linux"]
 fn real_runc_termination_timeout_and_cancellation() {
     let _serial = serial_real_runc();
     let RealRuncFixture {
@@ -431,7 +431,7 @@ fn real_runc_termination_timeout_and_cancellation() {
 }
 
 #[test]
-#[ignore = "set RUNLAB_NATIVE_E2E_OCI_LAYOUT and run as root on the runlab Linux VM"]
+#[ignore = "set RUNLAB_NATIVE_E2E_OCI_LAYOUT and run as root on Linux"]
 fn real_runc_multi_program_coordination() {
     let _serial = serial_real_runc();
     let RealRuncFixture {
@@ -594,7 +594,7 @@ fn exercise_large_dependency_output(engine: &NativeEngine, initial: &ImageDescri
 }
 
 #[test]
-#[ignore = "set RUNLAB_NATIVE_E2E_OCI_LAYOUT and run as root on the runlab Linux VM"]
+#[ignore = "set RUNLAB_NATIVE_E2E_OCI_LAYOUT and run as root on Linux"]
 fn real_runc_concurrent_invocations() {
     let _serial = serial_real_runc();
     let RealRuncFixture {
@@ -651,7 +651,7 @@ fn real_runc_concurrent_invocations() {
 }
 
 #[test]
-#[ignore = "set RUNLAB_NATIVE_E2E_OCI_LAYOUT and run as root on the runlab Linux VM"]
+#[ignore = "set RUNLAB_NATIVE_E2E_OCI_LAYOUT and run as root on Linux"]
 fn real_runc_runtime_failures() {
     let _serial = serial_real_runc();
     let RealRuncFixture {

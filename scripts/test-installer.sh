@@ -23,11 +23,9 @@ command -v curl >/dev/null 2>&1 || fail "curl is required"
 command -v python3 >/dev/null 2>&1 || fail "python3 is required"
 
 case "$(uname -s):$(uname -m)" in
-    Darwin:arm64|Darwin:aarch64) target="aarch64-apple-darwin"; bundle_architecture="aarch64" ;;
-    Darwin:x86_64) target="x86_64-apple-darwin"; bundle_architecture="x86_64" ;;
-    Linux:aarch64|Linux:arm64) target="aarch64-unknown-linux-gnu"; bundle_architecture="" ;;
-    Linux:x86_64|Linux:amd64) target="x86_64-unknown-linux-gnu"; bundle_architecture="" ;;
-    *) fail "unsupported test platform: $(uname -s) $(uname -m)" ;;
+    Linux:aarch64|Linux:arm64) target="aarch64-unknown-linux-gnu" ;;
+    Linux:x86_64|Linux:amd64) target="x86_64-unknown-linux-gnu" ;;
+    *) fail "unsupported test platform: $(uname -s) $(uname -m) (RunLab supports Linux x86_64 and aarch64)" ;;
 esac
 
 archive_name="runlab-v$version-$target.tar.gz"
@@ -78,17 +76,12 @@ RUNLAB_DIST_BASE_URL="$base_url" sh "$dist_root/install.sh" \
 [[ -f "$doc_directory/RUNC-LICENSE" ]] || fail "runc license was not installed"
 [[ -f "$doc_directory/RUNC-NOTICE" ]] || fail "runc notice was not installed"
 [[ -f "$doc_directory/THIRD_PARTY_NOTICES.md" ]] || fail "third-party notices were not installed"
-if [[ -n "$bundle_architecture" ]]; then
-    [[ -x "$bin_directory/runlab-linux-$bundle_architecture" ]] || fail "managed-VM RunLab binary was not installed"
-    [[ -x "$bin_directory/runc-linux-$bundle_architecture" ]] || fail "managed-VM runc was not installed"
-else
-    [[ -x "$bin_directory/runlab-runc" ]] || fail "private Linux runc was not installed"
-    runc_output="$("$bin_directory/runlab-runc" --version)"
-    [[ "${runc_output%%$'\n'*}" == "runc version 1.5.1" ]] ||
-        fail "private Linux runc version mismatch"
-    grep -Fx 'spec: 1.3.0' <<<"$runc_output" >/dev/null ||
-        fail "private Linux runc OCI specification mismatch"
-fi
+[[ -x "$bin_directory/runlab-runc" ]] || fail "private Linux runc was not installed"
+runc_output="$("$bin_directory/runlab-runc" --version)"
+[[ "${runc_output%%$'\n'*}" == "runc version 1.5.1" ]] ||
+    fail "private Linux runc version mismatch"
+grep -Fx 'spec: 1.3.0' <<<"$runc_output" >/dev/null ||
+    fail "private Linux runc OCI specification mismatch"
 
 printf '%064d  %s\n' 0 "$archive_name" > "$serve_root/download/v$version/$archive_name.sha256"
 if RUNLAB_DIST_BASE_URL="$base_url" sh "$dist_root/install.sh" \

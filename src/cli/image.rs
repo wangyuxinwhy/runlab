@@ -101,28 +101,3 @@ pub(super) fn execute(state_path: &Path, command: ImageCommand) -> Result<u8> {
     }
     Ok(0)
 }
-
-#[cfg(target_os = "macos")]
-pub(super) fn execute_managed(command: ImageCommand) -> Result<u8> {
-    let vm = crate::managed_vm::ManagedVm::new();
-    let output = match command {
-        ImageCommand::Import {
-            source,
-            name,
-            metadata,
-        } => vm.forward_image_import(&source, &name, &metadata.resolve()?)?,
-        ImageCommand::List { limit, after } => vm.forward_image_list(limit, after.as_deref())?,
-        ImageCommand::Get { image } => vm.forward_image_get(&image.to_string())?,
-        ImageCommand::Export(arguments) => {
-            let image = arguments.image.map(|value| value.to_string());
-            let run = arguments.run.map(|value| value.to_string());
-            return super::emit_forwarded(&vm.forward_image_export(
-                image.as_deref(),
-                run.as_deref(),
-                arguments.program.as_deref(),
-                &arguments.output,
-            )?);
-        }
-    };
-    super::emit_forwarded(&output)
-}

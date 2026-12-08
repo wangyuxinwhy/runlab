@@ -1,14 +1,10 @@
 use std::io::{IsTerminal as _, Read as _};
-#[cfg(not(target_os = "macos"))]
-use std::path::Path;
-use std::path::PathBuf;
-#[cfg(not(target_os = "macos"))]
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::{ArgGroup, Args, Subcommand};
 
-#[cfg(not(target_os = "macos"))]
 use crate::state::State;
 
 const MAX_SQL_INPUT_BYTES: usize = 1024 * 1024;
@@ -53,7 +49,6 @@ pub(super) struct QueryRunArgs {
     pub(crate) timeout_seconds: u64,
 }
 
-#[cfg(not(target_os = "macos"))]
 pub(super) fn execute(state_path: &Path, command: QueryCommand) -> Result<u8> {
     let QueryCommand::Run(arguments) = command;
     arguments.validate()?;
@@ -68,21 +63,6 @@ pub(super) fn execute(state_path: &Path, command: QueryCommand) -> Result<u8> {
         Duration::from_secs(arguments.timeout_seconds),
     )?)?;
     Ok(0)
-}
-
-#[cfg(target_os = "macos")]
-pub(super) fn execute_managed(command: QueryCommand) -> Result<u8> {
-    let QueryCommand::Run(arguments) = command;
-    arguments.validate()?;
-    let sql = arguments.read_sql()?;
-    let output = crate::managed_vm::ManagedVm::new().forward_query_run(
-        &sql,
-        arguments.limit,
-        arguments.max_cell_bytes,
-        arguments.max_output_bytes,
-        arguments.timeout_seconds,
-    )?;
-    super::emit_forwarded(&output)
 }
 
 impl QueryRunArgs {
