@@ -1,11 +1,9 @@
-#[cfg(not(target_os = "macos"))]
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::num::NonZeroU64;
 use std::os::unix::process::CommandExt as _;
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::str::FromStr;
 use std::thread;
@@ -13,23 +11,15 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use clap::{Args, Subcommand, ValueEnum};
-#[cfg(not(target_os = "macos"))]
 use run_protocol::{SecretValue, Secrets};
 use serde::Serialize;
 
-use crate::image::ImageSelector;
-#[cfg(not(target_os = "macos"))]
-use crate::image::Images;
-use crate::run::RunId;
-#[cfg(not(target_os = "macos"))]
-use crate::run::{ExecutionRequest, RunRequest, Runs};
+use crate::image::{ImageSelector, Images};
+use crate::run::{ExecutionRequest, RunId, RunRequest, Runs};
 use crate::run_deletion::OperationId;
-#[cfg(not(target_os = "macos"))]
 use crate::state::State;
 
-use super::MetadataArgs;
-#[cfg(not(target_os = "macos"))]
-use super::{emit, emit_json_bytes};
+use super::{MetadataArgs, emit, emit_json_bytes};
 
 #[derive(Debug, Subcommand)]
 pub(super) enum RunCommand {
@@ -148,7 +138,7 @@ struct ExecutionArgs {
     /// Initial OCI Image selected by local name or Manifest digest.
     #[arg(long)]
     image: ImageSelector,
-    /// Exact OCI Runtime Configuration 1.3.0 JSON file; generated from the Image when omitted. On macOS, bind sources must be inside a declared VM share and contain `ro`.
+    /// Exact OCI Runtime Configuration 1.3.0 JSON file; generated from the Image when omitted.
     #[arg(long, value_name = "FILE")]
     runtime_config: Option<PathBuf>,
     /// Exact bytes delivered to the primary Program; omitted means empty stdin.
@@ -160,10 +150,6 @@ struct ExecutionArgs {
     /// Read one host file and expose its exact bytes as a read-only regular file in the primary Program.
     #[arg(long, value_name = "HOST_FILE=CONTAINER_PATH")]
     secret_file: Vec<SecretFileArg>,
-    /// Internal managed-VM transport source for a Secret environment value.
-    #[cfg(target_os = "linux")]
-    #[arg(long, value_name = "NAME=FILE", hide = true)]
-    secret_env_file: Vec<SecretEnvFileArg>,
     /// Optional complete execution timeout in milliseconds.
     #[arg(long)]
     execution_timeout_ms: Option<NonZeroU64>,
@@ -197,31 +183,6 @@ impl FromStr for SecretFileArg {
         Ok(Self {
             source: PathBuf::from(source),
             destination: destination.to_owned(),
-        })
-    }
-}
-
-#[cfg(target_os = "linux")]
-#[derive(Clone, Debug)]
-struct SecretEnvFileArg {
-    name: String,
-    source: PathBuf,
-}
-
-#[cfg(target_os = "linux")]
-impl FromStr for SecretEnvFileArg {
-    type Err = anyhow::Error;
-
-    fn from_str(value: &str) -> Result<Self> {
-        let (name, source) = value
-            .split_once('=')
-            .context("Secret environment source must use NAME=FILE")?;
-        if name.is_empty() || source.is_empty() {
-            bail!("Secret environment source must use non-empty NAME=FILE");
-        }
-        Ok(Self {
-            name: name.to_owned(),
-            source: PathBuf::from(source),
         })
     }
 }
@@ -332,7 +293,6 @@ fn detached_child_result(success: bool, stdout: &Path, stderr: &Path) -> Result<
     )
 }
 
-#[cfg(not(target_os = "macos"))]
 pub(super) fn execute(state_path: &Path, command: RunCommand) -> Result<u8> {
     if let RunCommand::Delete {
         command: RunDeleteCommand::Apply { plan },
@@ -396,7 +356,6 @@ pub(super) fn execute(state_path: &Path, command: RunCommand) -> Result<u8> {
     Ok(0)
 }
 
-#[cfg(not(target_os = "macos"))]
 fn execute_delete_apply(state_path: &Path, plan: &Path) -> Result<u8> {
     let bytes = super::input::read_bounded(plan, 8 * 1024 * 1024, "Run deletion plan")
         .map_err(|error| crate::error::invalid_input(error, "run_delete_input"))?;
@@ -408,78 +367,6 @@ fn execute_delete_apply(state_path: &Path, plan: &Path) -> Result<u8> {
     Ok(0)
 }
 
-#[cfg(target_os = "macos")]
-pub(super) fn execute_managed(command: RunCommand) -> Result<u8> {
-    let vm = crate::managed_vm::ManagedVm::new();
-    let output = match command {
-        RunCommand::Config {
-            command: RunConfigCommand::Generate { image },
-        } => vm.forward_run_config(&image.to_string())?,
-        RunCommand::Start(arguments) => {
-            let arguments = *arguments;
-            let id = arguments.id.to_string();
-            if arguments.detach && !arguments.detached_worker {
-                return execute_detached(&id, || match vm.forward_run_get(&id) {
-                    Ok(output) => {
-                        let record: serde_json::Value = serde_json::from_slice(&output.stdout)
-                            .context("managed VM returned invalid Run JSON")?;
-                        Ok(Some(
-                            if record.get("lifecycle").and_then(serde_json::Value::as_str)
-                                == Some("terminal")
-                            {
-                                "terminal"
-                            } else {
-                                "accepted"
-                            },
-                        ))
-                    }
-                    Err(error) if crate::error::is_not_found(&error) => Ok(None),
-                    Err(error) => Err(error),
-                });
-            }
-            let image = arguments.execution.image.to_string();
-            vm.forward_run_start(&crate::managed_vm::ForwardRunStart {
-                id: &id,
-                detached_worker: arguments.detached_worker,
-                image: &image,
-                metadata: &arguments.metadata.resolve()?,
-                runtime_config: arguments.execution.runtime_config.as_deref(),
-                stdin: arguments.execution.stdin.as_deref(),
-                secret_env: &arguments.execution.secret_env,
-                secret_files: &arguments.execution.secret_file,
-                execution_timeout_ms: arguments.execution.execution_timeout_ms,
-                network: match arguments.execution.network {
-                    NetworkArg::Isolated => "isolated",
-                    NetworkArg::Egress => "egress",
-                },
-            })?
-        }
-        RunCommand::Cancel { run_id } => vm.forward_run_cancel(&run_id.to_string())?,
-        RunCommand::Reconcile { run_id } => vm.forward_run_reconcile(&run_id.to_string())?,
-        RunCommand::Delete { command } => match command {
-            RunDeleteCommand::Check { operation_id, ids } => {
-                let run_ids = super::input::read_required_run_ids(&ids)
-                    .map_err(|error| crate::error::invalid_input(error, "run_delete_input"))?;
-                vm.forward_run_delete_check(&operation_id.to_string(), &run_ids)?
-            }
-            RunDeleteCommand::Apply { plan } => {
-                let bytes = super::input::read_bounded(&plan, 8 * 1024 * 1024, "Run deletion plan")
-                    .map_err(|error| crate::error::invalid_input(error, "run_delete_input"))?;
-                crate::run_deletion::parse_plan(&bytes)
-                    .map_err(|error| crate::error::invalid_input(error, "run_delete_input"))?;
-                vm.forward_run_delete_apply(&bytes)?
-            }
-        },
-        RunCommand::Get { run_id } => vm.forward_run_get(&run_id.to_string())?,
-        RunCommand::List { limit, after } => {
-            let after = after.map(|value| value.to_string());
-            vm.forward_run_list(limit, after.as_deref())?
-        }
-    };
-    super::emit_forwarded(&output)
-}
-
-#[cfg(not(target_os = "macos"))]
 pub(super) fn execute_exec(state_path: &Path, arguments: ExecArgs) -> Result<u8> {
     let state = State::open(state_path)?;
     let images = Images::new(state.oci(), state.database());
@@ -489,36 +376,6 @@ pub(super) fn execute_exec(state_path: &Path, arguments: ExecArgs) -> Result<u8>
     Ok(0)
 }
 
-#[cfg(target_os = "macos")]
-pub(super) fn execute_exec_managed(arguments: ExecArgs) -> Result<u8> {
-    let ExecArgs { execution } = arguments;
-    let ExecutionArgs {
-        image,
-        runtime_config,
-        stdin,
-        secret_env,
-        secret_file,
-        execution_timeout_ms,
-        network,
-    } = execution;
-    let image = image.to_string();
-    let output =
-        crate::managed_vm::ManagedVm::new().forward_exec(&crate::managed_vm::ForwardExecution {
-            image: &image,
-            runtime_config: runtime_config.as_deref(),
-            stdin: stdin.as_deref(),
-            secret_env: &secret_env,
-            secret_files: &secret_file,
-            execution_timeout_ms,
-            network: match network {
-                NetworkArg::Isolated => "isolated",
-                NetworkArg::Egress => "egress",
-            },
-        })?;
-    super::emit_forwarded(&output)
-}
-
-#[cfg(not(target_os = "macos"))]
 fn execution_request(arguments: ExecutionArgs, secrets: Secrets) -> ExecutionRequest {
     ExecutionRequest {
         image: arguments.image,
@@ -533,7 +390,6 @@ fn execution_request(arguments: ExecutionArgs, secrets: Secrets) -> ExecutionReq
     }
 }
 
-#[cfg(not(target_os = "macos"))]
 fn resolve_secrets(arguments: &ExecutionArgs) -> Result<Secrets> {
     let mut environment = BTreeMap::new();
     for name in &arguments.secret_env {
@@ -544,21 +400,6 @@ fn resolve_secrets(arguments: &ExecutionArgs) -> Result<Secrets> {
             .is_some()
         {
             bail!("Secret environment name is duplicated: {name}");
-        }
-    }
-    #[cfg(target_os = "linux")]
-    for source in &arguments.secret_env_file {
-        let value = fs::read(&source.source).with_context(|| {
-            format!(
-                "failed to read Secret environment source {}",
-                source.source.display()
-            )
-        })?;
-        if environment
-            .insert(source.name.clone(), SecretValue::new(value))
-            .is_some()
-        {
-            bail!("Secret environment name is duplicated: {}", source.name);
         }
     }
 

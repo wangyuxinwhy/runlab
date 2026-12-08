@@ -34,15 +34,26 @@ jobs:
       - name: Verify normalized Cargo packages
         run: scripts/verify-packages.sh
 
-  rust-macos:
-    name: Rust contract / macOS
-    runs-on: macos-15
+  linux-native-e2e:
+    name: NativeEngine real-runc / Linux
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - name: Install declared Rust toolchain
         run: rustup show active-toolchain
-      - name: Run all-target tests
-        run: cargo test --workspace --all-targets --locked
+      - name: Fetch pinned runc and Alpine OCI fixture
+        run: |
+          scripts/fetch-runc.sh --architecture x86_64 --output "$RUNNER_TEMP/runc"
+          sudo install -m 0755 "$RUNNER_TEMP/runc/runc-linux-x86_64" /usr/local/bin/runc
+          scripts/fetch-e2e-fixture.sh --architecture x86_64 --output "$RUNNER_TEMP/alpine-oci"
+          sudo sysctl -w net.ipv4.ip_forward=1
+      - name: Run full Linux real-runc verification gate
+        run: |
+          sudo -E env \
+            "PATH=$PATH" \
+            RUNLAB_NATIVE_E2E_OCI_LAYOUT="$RUNNER_TEMP/alpine-oci" \
+            RUNLAB_NATIVE_E2E_RUNC=/usr/local/bin/runc \
+            scripts/verify-linux.sh
 
   docs:
     name: Public documentation

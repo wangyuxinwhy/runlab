@@ -1114,6 +1114,7 @@ impl Database {
             .map_err(Into::into)
     }
 
+    #[cfg(target_os = "linux")]
     pub(crate) fn run_cancellation_requested(&self, run_id: &str) -> Result<bool> {
         Ok(self.lock()?.query_row(
             "SELECT cancellation_requested_at IS NOT NULL

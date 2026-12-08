@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 const TOPIC: &str = "how-to/build-images";
 
 #[test]
-fn docs_are_discoverable_without_state_or_managed_vm() {
+fn docs_are_discoverable_without_state() {
     let top = run(&["--help"]);
     assert_success(&top);
     let top = text(&top.stdout);
@@ -118,7 +118,6 @@ fn run(arguments: &[&str]) -> Output {
 fn run_without_runtime_state(arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_runlab"))
         .env("RUNLAB_STATE", "/path/that/must/not/be/read")
-        .env("RUNLAB_LIMACTL", "/path/that/must/not/be/executed")
         .args(arguments)
         .output()
         .expect("runlab process")

@@ -67,20 +67,16 @@ esac
 
 operating_system="$(uname -s)"
 machine_architecture="$(uname -m)"
-bundle_architecture=""
 case "$operating_system:$machine_architecture" in
-    Darwin:arm64|Darwin:aarch64) target="aarch64-apple-darwin"; bundle_architecture="aarch64" ;;
-    Darwin:x86_64) target="x86_64-apple-darwin"; bundle_architecture="x86_64" ;;
     Linux:aarch64|Linux:arm64) target="aarch64-unknown-linux-gnu" ;;
     Linux:x86_64|Linux:amd64) target="x86_64-unknown-linux-gnu" ;;
-    *) fail "unsupported platform: $operating_system $machine_architecture" ;;
+    *) fail "unsupported platform: $operating_system $machine_architecture (RunLab supports Linux x86_64 and aarch64)" ;;
 esac
 
 if [ "$dry_run" -eq 1 ]; then
     echo "version: $version"
     echo "target: $target"
     echo "binary: $bin_directory/runlab"
-    [ -z "$bundle_architecture" ] || echo "managed VM bundle: runlab-linux-$bundle_architecture, runc-linux-$bundle_architecture"
     exit 0
 fi
 
@@ -104,26 +100,15 @@ expected_name="$(awk 'NR == 1 {print $2}' "$checksum")"
 [ "$expected_name" = "$archive_name" ] || fail "checksum names $expected_name"
 [ "$(sha256_file "$archive" | tr 'A-F' 'a-f')" = "$expected_hash" ] || fail "SHA-256 mismatch"
 
-if [ -n "$bundle_architecture" ]; then
-    expected_entries="$(printf '%s\n' LICENSE RUNC-LICENSE RUNC-NOTICE THIRD_PARTY_NOTICES.md runlab "runlab-linux-$bundle_architecture" "runc-linux-$bundle_architecture" | LC_ALL=C sort)"
-else
-    expected_entries="$(printf '%s\n' LICENSE RUNC-LICENSE RUNC-NOTICE THIRD_PARTY_NOTICES.md runlab runlab-runc | LC_ALL=C sort)"
-fi
+expected_entries="$(printf '%s\n' LICENSE RUNC-LICENSE RUNC-NOTICE THIRD_PARTY_NOTICES.md runlab runlab-runc | LC_ALL=C sort)"
 actual_entries="$(tar -tzf "$archive" | LC_ALL=C sort)"
 [ "$actual_entries" = "$expected_entries" ] || fail "archive contains unexpected paths"
 tar -xzf "$archive" -C "$temporary_directory"
 [ "$("$temporary_directory/runlab" --version)" = "runlab $version" ] || fail "downloaded binary reports the wrong version"
 
 mkdir -p "$bin_directory" "$doc_directory"
-if [ -n "$bundle_architecture" ]; then
-    install -m 0755 "$temporary_directory/runlab-linux-$bundle_architecture" "$bin_directory/.runlab-linux-$bundle_architecture.install.$$"
-    mv -f "$bin_directory/.runlab-linux-$bundle_architecture.install.$$" "$bin_directory/runlab-linux-$bundle_architecture"
-    install -m 0755 "$temporary_directory/runc-linux-$bundle_architecture" "$bin_directory/.runc-linux-$bundle_architecture.install.$$"
-    mv -f "$bin_directory/.runc-linux-$bundle_architecture.install.$$" "$bin_directory/runc-linux-$bundle_architecture"
-else
-    install -m 0755 "$temporary_directory/runlab-runc" "$bin_directory/.runlab-runc.install.$$"
-    mv -f "$bin_directory/.runlab-runc.install.$$" "$bin_directory/runlab-runc"
-fi
+install -m 0755 "$temporary_directory/runlab-runc" "$bin_directory/.runlab-runc.install.$$"
+mv -f "$bin_directory/.runlab-runc.install.$$" "$bin_directory/runlab-runc"
 install -m 0644 "$temporary_directory/LICENSE" "$doc_directory/LICENSE"
 install -m 0644 "$temporary_directory/RUNC-LICENSE" "$doc_directory/RUNC-LICENSE"
 install -m 0644 "$temporary_directory/RUNC-NOTICE" "$doc_directory/RUNC-NOTICE"

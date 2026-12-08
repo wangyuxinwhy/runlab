@@ -32,6 +32,7 @@ impl LocalOciStore {
         Ok(bytes)
     }
 
+    #[cfg(target_os = "linux")]
     pub(crate) fn check_available(&self, descriptor: &Descriptor) -> Result<()> {
         let path = self.blob_path(descriptor.digest().as_ref())?;
         let metadata = fs::symlink_metadata(&path)

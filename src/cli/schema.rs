@@ -1,10 +1,8 @@
-#[cfg(not(target_os = "macos"))]
 use std::path::Path;
 
 use anyhow::Result;
 use clap::Subcommand;
 
-#[cfg(not(target_os = "macos"))]
 use crate::state::State;
 
 #[derive(Debug, Subcommand)]
@@ -21,7 +19,6 @@ pub(super) enum SchemaCommand {
     },
 }
 
-#[cfg(not(target_os = "macos"))]
 pub(super) fn execute(state_path: &Path, command: SchemaCommand) -> Result<u8> {
     let state = State::open(state_path)?;
     let (object, include_descriptions) = match command {
@@ -33,14 +30,4 @@ pub(super) fn execute(state_path: &Path, command: SchemaCommand) -> Result<u8> {
     })?;
     super::emit(&report)?;
     Ok(0)
-}
-
-#[cfg(target_os = "macos")]
-pub(super) fn execute_managed(command: SchemaCommand) -> Result<u8> {
-    let vm = crate::managed_vm::ManagedVm::new();
-    let output = match command {
-        SchemaCommand::List => vm.forward_schema_list()?,
-        SchemaCommand::Get { object, compact } => vm.forward_schema_get(&object, compact)?,
-    };
-    super::emit_forwarded(&output)
 }

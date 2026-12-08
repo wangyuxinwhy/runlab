@@ -9,19 +9,14 @@ use serde::Serialize;
 use crate::metadata::{Label, Metadata};
 
 mod docs;
-#[cfg_attr(target_os = "macos", allow(dead_code))]
 mod filesystem;
-#[cfg_attr(target_os = "macos", allow(dead_code))]
 mod image;
 mod input;
 mod observation;
 mod query;
-#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(crate) mod run;
 mod schema;
 mod storage;
-#[cfg(target_os = "macos")]
-mod vm;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -32,7 +27,6 @@ mod vm;
 )]
 struct Cli {
     /// State Directory for filesystem, Image, Run, schema, and query commands; defaults to `RUNLAB_STATE`, `$XDG_DATA_HOME/runlab`, or `$HOME/.local/share/runlab`.
-    #[cfg(not(target_os = "macos"))]
     #[arg(long, value_name = "DIRECTORY")]
     state: Option<PathBuf>,
 
@@ -42,9 +36,6 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    #[cfg(target_os = "linux")]
-    #[command(name = "__managed-vm-handshake", hide = true)]
-    ManagedVmHandshake,
     /// Read version-matched guidance bundled with this CLI.
     Docs {
         #[command(subcommand)]
@@ -91,12 +82,6 @@ enum Command {
         #[command(subcommand)]
         command: storage::StorageCommand,
     },
-    /// Manage the local Linux execution VM.
-    #[cfg(target_os = "macos")]
-    Vm {
-        #[command(subcommand)]
-        command: vm::VmCommand,
-    },
 }
 
 #[derive(Clone, Debug, Default, Args)]
@@ -137,128 +122,24 @@ pub(crate) fn run() -> Result<u8> {
             ));
         }
     };
-    #[cfg(not(target_os = "macos"))]
     let state = cli.state.as_ref();
-    #[cfg(target_os = "macos")]
-    let state = None;
     match cli.command {
-        #[cfg(target_os = "linux")]
-        Command::ManagedVmHandshake => {
-            emit(&crate::managed_vm::guest_handshake())?;
-            Ok(0)
-        }
         Command::Docs { command } => docs::execute(command),
-        Command::Exec(arguments) => execute_exec(state, arguments),
-        Command::Filesystem { command } => execute_filesystem(state, command),
-        Command::Image { command } => execute_image(state, command),
-        Command::Observation { command } => execute_observation(state, &command),
-        Command::Run { command } => execute_run(state, command),
-        Command::Schema { command } => execute_schema(state, command),
-        Command::Query { command } => execute_query(state, command),
-        Command::Storage { command } => execute_storage(state, &command),
-        #[cfg(target_os = "macos")]
-        Command::Vm { command } => vm::execute(command),
+        Command::Exec(arguments) => run::execute_exec(&resolve_state(state.cloned())?, arguments),
+        Command::Filesystem { command } => {
+            filesystem::execute(&resolve_state(state.cloned())?, command)
+        }
+        Command::Image { command } => image::execute(&resolve_state(state.cloned())?, command),
+        Command::Observation { command } => {
+            observation::execute(&resolve_state(state.cloned())?, &command)
+        }
+        Command::Run { command } => run::execute(&resolve_state(state.cloned())?, command),
+        Command::Schema { command } => schema::execute(&resolve_state(state.cloned())?, command),
+        Command::Query { command } => query::execute(&resolve_state(state.cloned())?, command),
+        Command::Storage { command } => storage::execute(&resolve_state(state.cloned())?, command),
     }
 }
 
-fn execute_observation(
-    state: Option<&PathBuf>,
-    command: &observation::ObservationCommand,
-) -> Result<u8> {
-    #[cfg(target_os = "macos")]
-    {
-        reject_managed_state(state)?;
-        observation::execute_managed(command)
-    }
-    #[cfg(not(target_os = "macos"))]
-    observation::execute(&resolve_state(state.cloned())?, command)
-}
-
-fn execute_storage(state: Option<&PathBuf>, command: &storage::StorageCommand) -> Result<u8> {
-    #[cfg(target_os = "macos")]
-    {
-        reject_managed_state(state)?;
-        storage::execute_managed(command)
-    }
-    #[cfg(not(target_os = "macos"))]
-    storage::execute(&resolve_state(state.cloned())?, command.clone())
-}
-
-fn execute_exec(state: Option<&PathBuf>, arguments: run::ExecArgs) -> Result<u8> {
-    #[cfg(target_os = "macos")]
-    {
-        reject_managed_state(state)?;
-        run::execute_exec_managed(arguments)
-    }
-    #[cfg(not(target_os = "macos"))]
-    run::execute_exec(&resolve_state(state.cloned())?, arguments)
-}
-
-fn execute_schema(state: Option<&PathBuf>, command: schema::SchemaCommand) -> Result<u8> {
-    #[cfg(target_os = "macos")]
-    {
-        reject_managed_state(state)?;
-        schema::execute_managed(command)
-    }
-    #[cfg(not(target_os = "macos"))]
-    schema::execute(&resolve_state(state.cloned())?, command)
-}
-
-fn execute_query(state: Option<&PathBuf>, command: query::QueryCommand) -> Result<u8> {
-    #[cfg(target_os = "macos")]
-    {
-        reject_managed_state(state)?;
-        query::execute_managed(command)
-    }
-    #[cfg(not(target_os = "macos"))]
-    query::execute(&resolve_state(state.cloned())?, command)
-}
-
-fn execute_filesystem(
-    state: Option<&PathBuf>,
-    command: filesystem::FilesystemCommand,
-) -> Result<u8> {
-    #[cfg(target_os = "macos")]
-    {
-        reject_managed_state(state)?;
-        filesystem::execute_managed(command)
-    }
-    #[cfg(not(target_os = "macos"))]
-    filesystem::execute(&resolve_state(state.cloned())?, command)
-}
-
-fn execute_image(state: Option<&PathBuf>, command: image::ImageCommand) -> Result<u8> {
-    #[cfg(target_os = "macos")]
-    {
-        reject_managed_state(state)?;
-        image::execute_managed(command)
-    }
-    #[cfg(not(target_os = "macos"))]
-    image::execute(&resolve_state(state.cloned())?, command)
-}
-
-fn execute_run(state: Option<&PathBuf>, command: run::RunCommand) -> Result<u8> {
-    #[cfg(target_os = "macos")]
-    {
-        reject_managed_state(state)?;
-        run::execute_managed(command)
-    }
-    #[cfg(not(target_os = "macos"))]
-    run::execute(&resolve_state(state.cloned())?, command)
-}
-
-#[cfg(target_os = "macos")]
-fn reject_managed_state(state: Option<&PathBuf>) -> Result<()> {
-    debug_assert!(state.is_none());
-    if env::var_os("RUNLAB_STATE").is_some() {
-        anyhow::bail!(
-            "custom State does not apply on macOS; RunLab State is managed in the Linux VM"
-        );
-    }
-    Ok(())
-}
-
-#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn resolve_state(explicit: Option<PathBuf>) -> Result<PathBuf> {
     if let Some(path) = explicit {
         return Ok(path);
@@ -280,22 +161,10 @@ pub(super) fn emit(value: &impl Serialize) -> Result<()> {
     writeln!(stdout).context("failed to write JSON output")
 }
 
-#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(super) fn emit_json_bytes(bytes: &[u8]) -> Result<()> {
     let stdout = std::io::stdout();
     let mut stdout = stdout.lock();
     stdout
         .write_all(bytes)
         .context("failed to write JSON output")
-}
-
-#[cfg(target_os = "macos")]
-pub(super) fn emit_forwarded(output: &crate::managed_vm::ForwardedOutput) -> Result<u8> {
-    std::io::stderr()
-        .write_all(&output.stderr)
-        .context("failed to write guest stderr")?;
-    std::io::stdout()
-        .write_all(&output.stdout)
-        .context("failed to write guest stdout")?;
-    Ok(0)
 }

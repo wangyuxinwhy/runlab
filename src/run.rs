@@ -598,6 +598,8 @@ fn deleted_identity_error(run_id: &str, tombstone: &crate::storage::RunTombstone
     )
 }
 
+// Variants are constructed only by Linux /proc coordinator-owner inspection.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 enum ExecutionOwnerState {
     Alive,
     Dead(&'static str),

@@ -121,17 +121,6 @@ pub(crate) fn parse_remote(stderr: &[u8], already_emitted: bool) -> Option<Remot
     })
 }
 
-#[cfg(target_os = "macos")]
-pub(crate) fn is_not_found(error: &Error) -> bool {
-    error.chain().any(|item| {
-        item.downcast_ref::<RemoteError>()
-            .is_some_and(|remote| remote.envelope.category == ErrorCategory::NotFound)
-            || item
-                .downcast_ref::<ClassifiedError>()
-                .is_some_and(|classified| classified.category == ErrorCategory::NotFound)
-    })
-}
-
 pub(crate) fn emit(error: &Error) {
     if error.chain().any(|item| {
         item.downcast_ref::<RemoteError>()

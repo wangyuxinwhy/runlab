@@ -13,7 +13,7 @@ runlab ----------------> run_protocol
 
 `run_protocol` 以 `ProgramInput.secrets` 表达精确的敏感环境变量和文件字节；`run_engine::NativeEngine` 在调用内交付它们，不拥有 Secret 来源或持久化。根 `runlab` package 已从 legacy 实现重写，不保留 Docker、GC、RunLab-specific runtime-config DSL、registry transport 或旧 Base/Overlay/Task 模型。
 
-`runlab` 当前由十八个直接模块组成：
+`runlab` 当前由十七个直接模块组成（已移除 macOS Managed VM 传输层，聚焦纯 Linux 原生实现）：
 
 | 模块 | 责任 |
 | --- | --- |
@@ -21,7 +21,6 @@ runlab ----------------> run_protocol
 | `docs` | 随当前二进制发布的 version-matched Markdown topic registry |
 | `filesystem` | 从 Run Final Environment 或 Image 读取文件系统路径 |
 | `image` | OCI Image Layout 导入、Catalog 查询与 Image 检查 |
-| `managed_vm` | macOS 上固定 Lima/VZ Linux VM 的显式生命周期与兼容性检查 |
 | `metadata` | description 与任意字符串 label 的有界解析与校验 |
 | `live_event` | `run start` 与 `exec` 期间 stderr NDJSON Live Event 的编码 |
 | `observation` | 终态 Run 的 typed Observation 校验、追加、修正与撤回语义 |
@@ -34,7 +33,7 @@ runlab ----------------> run_protocol
 | `state` | 本地 State 打开及组件装配 |
 | `storage` | exact-byte OCI content store 与 SQLite catalog/Run records |
 | `storage_management` | State 容量、资产引用与安全回收计划 |
-| `error` | 稳定的结构化 CLI 错误封装与跨 VM 保真 |
+| `error` | 稳定的结构化 CLI 错误封装 |
 
 `NativeEngine` 的 runc pidfd socket 文件仍创建在每次调用的私有 `runtime` 目录中，但传给内核和 runc 的地址使用 `/proc/<runlab-pid>/fd/<runtime-dir-fd>/p<program-index>.sock`。Engine 持有该目录 fd 直到调用清理完成，因此公开 State 路径长度不再消耗 Linux pathname Unix socket 的 108-byte 地址预算，也没有引入 State 外的临时资源或放宽目录权限边界。
 
@@ -63,21 +62,11 @@ storage status
 storage prune check|apply
 ```
 
-此外，`docs list/get` 在打开 State 或连接 Managed VM 之前本地执行。`start-here` 与四个 `how-to/*` topic 由普通 Markdown source、编译期 `include_str!` registry 和薄 CLI adapter 组成；Root Help 明确指向完整首次工作流，`list` 返回带 `schema_version` 的紧凑 JSON，`get` 默认返回 Markdown并支持 `--output json`。当前没有引入 `docs search`。
+此外，`docs list/get` 在打开 State 之前本地执行。`start-here` 与四个 `how-to/*` topic 由普通 Markdown source、编译期 `include_str!` registry 和薄 CLI adapter 组成；Root Help 明确指向完整首次工作流，`list` 返回带 `schema_version` 的紧凑 JSON，`get` 默认返回 Markdown 并支持 `--output json`。当前没有引入 `docs search`。
 
-macOS 另外提供 `vm create/start/install/stop/status` 和 `vm config get/check/apply`。它们只管理固定名为 `runlab` 的 Lima 2.2.0/VZ 实例，要求宿主架构匹配、digest-pinned Ubuntu Image，以及显式 pin 的非 plain profile：VirtioFS、禁用 containerd、空额外网络和端口转发、禁用 proxy environment propagation。`vm status` 与 config get/check 不改变 VM；config apply 只在 VM 已停止时完整替换 share 声明，不替调用方 stop/start。
+macOS Managed VM（`src/managed_vm/*`、`src/cli/vm.rs`、`tests/cli_macos.rs` 及 macOS Release 打包）已从仓库移除；RunLab 现为纯 Linux 原生产品。
 
-旧 plain-mode 实例通过显式 `vm stop` 后应用完整 share document 原位迁移，不删除 VM disk。真实 Lima 2.2.0/VZ 验证已覆盖 plain→non-plain、空声明、一个工作区 share、Guest `findmnt` 的只读 VirtioFS 事实、容器读取与 EROFS、恢复空声明及 Guest/Runtime readiness；`/var/lib/runlab` 和 Rust baseline 在迁移后保持可用。
-
-`vm install` 从 macOS 可执行文件旁读取 `runlab-linux-<arch>` 与 `runc-linux-<arch>`，传输后复验 size 和 SHA-256，再以原子 rename 安装。开发构建可用 `RUNLAB_GUEST_BINARY` 与 `RUNLAB_GUEST_RUNC` 覆盖 bundle 路径。Guest 握手必须与 Host 的 RunLab version、transport version、Linux OS 和 architecture 完全一致。reference profile 当前固定 runc 1.5.1、`ip`、`iptables`、`ip6tables`、`nsenter`、cgroup v2、OverlayFS 与 IPv4 forwarding。
-
-macOS 上所有 State 命令都在固定 Guest State `/var/lib/runlab` 执行，显式 `--state` 或 `RUNLAB_STATE` 会被拒绝。Host 只按已解析的命令类型构造 Guest 调用，没有公开或内部的任意 argv 转发入口。OCI archive、Runtime Configuration 和 stdin 先进入唯一 staging path，并在使用前复验 size 与 SHA-256。`run start` 与 `exec` 都由 transient systemd service 持有；前者在 Host 控制连接中断后仍可用同一 `run_id` 查询持久状态，后者没有身份、记录或恢复读取面。systemd 在调用结束后清理输入 staging。
-
-`filesystem get` 在 Guest 物化请求节点后，将文件、目录或 symlink 封装成只含一个 `payload` 的临时 archive。Host 校验 archive identity、路径边界、节点类型以及普通文件的 digest/size，再以 no-replace rename 发布到请求的 macOS 路径；返回 JSON 中只出现该路径，不泄露 Guest staging path。
-
-VM share 配置输入只包含稳定 `name` 与已解析的 macOS 绝对目录 `host_path`；RunLab 派生只读 VirtioFS Guest 路径 `/mnt/runlab-shares/<name>`。Lima effective mounts、声明 fingerprint 与 profile 必须逐项匹配；effective `host_path` 还必须继续解析为同一个现存 canonical directory。手工增加、改名、换路径或改成 writable 都会使 `vm status` 报 incompatible。macOS Runtime Configuration 中除固定 resolver scaffold 外的 bind source 必须位于已声明 Guest share 子树并包含 `ro`；其他 source 在接受前以 `mount_resolution` 拒绝。传输层不再猜测 macOS 命名空间，不 tar/copy/extract bind source，也不改写 Runtime Configuration。Share 内容是未计算 digest 的外部可变状态，不进入 Initial/Final Environment；case-insensitive Host volume 会由 config check/apply 报告语义告警。
-
-CLI 失败统一写入 schema version 1 的 `runlab.error` JSON。已知输入错误、资源不存在、身份冲突、Managed VM 不可用与内部错误分别使用稳定 category；`accepted` 和 `run_created` 在无法证明时为 `null`。Guest 的结构化错误由 macOS transport 识别并保持字段不变；streaming 调用已经转发的错误不会在 Host 再输出一次。
+CLI 失败统一写入 schema version 1 的 `runlab.error` JSON。已知输入错误、资源不存在、身份冲突、运行环境不可用与内部错误分别使用稳定 category；`accepted` 和 `run_created` 在无法证明时为 `null`。
 
 public `runs` Relation 直接从不可变 Run JSON 派生 primary Program 的 started/ended、执行毫秒数、acceptance→start、end→terminal、retained stdout/stderr bytes 与 Final Image digest。它不复制流内容或完整 Final Environment。`observation_types`、`observations` 与 `observation_retractions` Relations 公开不可变 Type 定义、持久 Observation 历史及派生的 active/superseded/retracted 状态；Type-specific 字段统一通过 SQLite JSON 函数查询，不设 typed columns。
 
@@ -109,12 +98,11 @@ Coordinator 在接受 Run 时原子写入私有 execution journal，包括 Linux
 
 ## 已知边界
 
-- `NativeEngine` 只在 Linux 可执行；macOS 通过 Managed VM 使用同一个 Linux binary 与 Engine，不存在 macOS Engine 实现。
+- `NativeEngine` 只在 Linux 可执行；RunLab 仅支持原生 Linux（`x86_64` 与 `aarch64`），不再提供 macOS Managed VM。
 - `NativeEngine` 支持 `Network::Isolated` 与 outbound-only `Network::Egress`。Egress 依赖宿主启用 IPv4 forwarding，并提供 `ip`、`iptables`、`ip6tables` 与 `nsenter`；Engine 不修改宿主级 forwarding 设置。
 - Image import 只接受包含单个 Image Manifest 的标准 OCI Image Layout 目录或未压缩 tar archive。
 - 支持 OCI tar、gzip 和 zstd Layer；不实现 registry pull 或 Image build。
 - NativeEngine snapshot cache 没有独立的容量策略；不可达 chain 由 `storage prune` 的只读计划和显式 apply 回收。
-- Native Linux 与 macOS Managed VM 的 `filesystem get` 都支持文件、目录和 symlink。
 - `filesystem get` 从 Run Program 的 Final Environment 或指定 Image 读取普通文件、目录或 symlink。目标路径必须尚不存在；单文件从最新 Layer 向前解析，目录只合并目标子树。OCI hardlink 按其所在 Layer 的 filesystem 视图解析为普通文件内容，避免错误跟随后续 Layer 对 link target 的覆盖。
 - `filesystem changes --run` 只派生 Final Environment 相对 Initial Image 的变化路径。它按路径稳定排序并分页，区分 `added`、`modified`、`deleted`；Final Layer 的候选路径只触发一次 Initial Layer chain 扫描，opaque whiteout 用 `subtree: true` 的目录事实表示，不展开全部下层后代。
 - stdout/stderr 既作为协议事实保存在完整 Run record 中，也在 `run start` 期间作为 Live Event 输出；独立 stream 命令尚未因真实场景而引入。
